@@ -65,8 +65,11 @@ def main():
     p.add_argument("prefix", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--download", action="store_true")
+    p.add_argument("--raw", type=Path, help="also save the exact little-endian .f32 sample")
     args = p.parse_args()
     raw = unpack(get(args.prefix, args.download))
+    if args.raw:
+        plan.store(args.raw, raw)
     zipdata = packed(raw)
     plan.store(args.output, zipdata)
     print(SAMPLE, len(raw), plan.digest(raw))

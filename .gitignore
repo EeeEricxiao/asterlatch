@@ -43,3 +43,13 @@ node_modules/
 *.o
 .DS_Store
 Thumbs.db
+
+/lab/wasm/target/
+/full/
+/sample/
+*.fits-prefix
+*.acat
+*.alz
+*.f32
+/SHA256SUMS
+/AsterLatch.html
