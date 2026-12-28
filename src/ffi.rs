@@ -123,13 +123,13 @@ pub unsafe extern "C" fn ast_centroids(
 /// The catalog must be valid for reading n bytes. Call ast_close exactly once on
 /// each non-null result, after all uses of this handle have ended.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ast_open(data: *const u8, n: usize) -> *mut crate::Sky {
+pub unsafe extern "C" fn ast_open(data: *const u8, n: usize) -> *mut crate::Solver {
     if n > crate::MAX_CATALOG_BYTES || data.is_null() {
         return std::ptr::null_mut();
     }
     // SAFETY: caller guarantees the input extent.
     let bytes = unsafe { std::slice::from_raw_parts(data, n) };
-    match crate::Sky::from_bytes(bytes) {
+    match crate::Solver::from_bytes(bytes) {
         Ok(sky) => Box::into_raw(Box::new(sky)),
         Err(_) => std::ptr::null_mut(),
     }
@@ -141,7 +141,7 @@ pub unsafe extern "C" fn ast_open(data: *const u8, n: usize) -> *mut crate::Sky 
 /// The handle is null or the exact, still-owned result of ast_open. No references
 /// to that handle may remain and no parallel call may be using it.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ast_close(sky: *mut crate::Sky) {
+pub unsafe extern "C" fn ast_close(sky: *mut crate::Solver) {
     if !sky.is_null() {
         // SAFETY: exclusive ownership transferred by the caller.
         drop(unsafe { Box::from_raw(sky) });
@@ -156,7 +156,7 @@ pub unsafe extern "C" fn ast_close(sky: *mut crate::Sky) {
 /// index. The output must be exclusively accessible throughout the call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ast_initial(
-    handle: *const crate::Sky,
+    handle: *const crate::Solver,
     image: *const f32,
     n: usize,
     out: *mut f64,
@@ -168,7 +168,7 @@ pub unsafe extern "C" fn ast_initial(
     // SAFETY: caller guarantees lifetime, sizes and disjoint memory.
     let (sky, values, output) = unsafe {
         (
-            &*handle,
+            &(*handle).sky,
             std::slice::from_raw_parts(image, n),
             std::slice::from_raw_parts_mut(out, size),
         )
@@ -198,4 +198,121 @@ pub unsafe extern "C" fn ast_initial(
     output[12..15].copy_from_slice(&v.axes.y.array());
     output[15..18].copy_from_slice(&v.axes.z.array());
     0
+}
+
+pub(crate) const RESULTS: usize = 96 + MAX_SPOTS * 9;
+
+pub(crate) fn report(s: &crate::Solution, index: u32, out: &mut [f64]) {
+    out.fill(0.);
+    out[..16].copy_from_slice(&[
+        1.,
+        f64::from(index),
+        s.template as f64,
+        s.sources as f64,
+        s.probes as f64,
+        s.initial.anchors as f64,
+        s.initial.proposals as f64,
+        s.initial.trials as f64,
+        s.initial.inliers as f64,
+        s.initial.score,
+        s.ties.len() as f64,
+        s.inliers as f64,
+        s.cells as f64,
+        s.score,
+        0.,
+        -1.,
+    ]);
+    if let Some(id) = &s.identity {
+        out[14] = id.margin;
+        out[15] = id.sensor as f64;
+        out[16..32].copy_from_slice(&id.logits);
+    }
+    for (i, a) in [(32, s.initial.axes), (41, s.plate.axes)] {
+        out[i..i + 3].copy_from_slice(&a.x.array());
+        out[i + 3..i + 6].copy_from_slice(&a.y.array());
+        out[i + 6..i + 9].copy_from_slice(&a.z.array());
+    }
+    for (row, coeff) in out[50..92].chunks_exact_mut(2).zip(&s.plate.lens.coeff) {
+        row.copy_from_slice(coeff);
+    }
+    for (row, t) in out[96..].chunks_exact_mut(9).zip(&s.ties) {
+        row.copy_from_slice(&[
+            f64::from(t.hip),
+            t.pixel[0],
+            t.pixel[1],
+            t.direction.0,
+            t.direction.1,
+            t.direction.2,
+            t.weight,
+            t.error,
+            f64::from(t.inlier),
+        ]);
+    }
+}
+
+pub(crate) fn method(value: u32) -> Option<crate::Method> {
+    use crate::Method::*;
+    [
+        Hybrid,
+        Neural,
+        FixedWeight,
+        LogPeak,
+        Moment,
+        Geometric,
+        Pooled,
+    ]
+    .get(value as usize)
+    .copied()
+}
+
+pub(crate) fn status(failure: crate::Failure) -> i32 {
+    match failure {
+        crate::Failure::Pixels => -2,
+        crate::Failure::TooFewStars => 1,
+        crate::Failure::NoIdentity => 2,
+        crate::Failure::NoOrientation => 3,
+        crate::Failure::Underconstrained => 4,
+    }
+}
+
+/// Write a plate solution and correspondences to caller-owned memory.
+///
+/// # Safety
+/// The handle must be live. All buffers must be aligned, disjoint, valid for the
+/// supplied element counts and separate from the handle. Exclusive write access
+/// to the result must be retained for the duration of this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ast_solve(
+    handle: *const crate::Solver,
+    image: *const f32,
+    n: usize,
+    index: u32,
+    out: *mut f64,
+    size: usize,
+) -> i32 {
+    if handle.is_null() || image.is_null() || out.is_null() || n != FIELD * FIELD || size != RESULTS
+    {
+        return -1;
+    }
+    let Some(which) = method(index) else {
+        return -1;
+    };
+    // SAFETY: caller contract and size checks above.
+    let (solver, values, output) = unsafe {
+        (
+            &*handle,
+            std::slice::from_raw_parts(image, n),
+            std::slice::from_raw_parts_mut(out, size),
+        )
+    };
+    match solver.compare(values, which) {
+        Ok(solution) => {
+            report(&solution, index, output);
+            0
+        }
+        Err(e) => {
+            output.fill(0.);
+            status(e)
+        }
+    }
 }

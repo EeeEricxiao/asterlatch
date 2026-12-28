@@ -42,6 +42,8 @@ def library():
     lib.ast_close.restype = None
     lib.ast_initial.argtypes = [c.c_void_p, FLOATS, c.c_size_t, DOUBLES, c.c_size_t]
     lib.ast_initial.restype = c.c_int
+    lib.ast_solve.argtypes = [c.c_void_p, FLOATS, c.c_size_t, c.c_uint32, DOUBLES, c.c_size_t]
+    lib.ast_solve.restype = c.c_int
     return lib
 
 
@@ -92,6 +94,44 @@ def centroids(image, sensor):
     return out[:n]
 
 
+METHODS = ("hybrid", "neural", "fixed", "log", "moment", "geometric", "pooled")
+FAILURES = ("ok", "few", "identity", "orientation", "support")
+SIZE_BOARD = 96 + STARS * 9
+
+
+@dataclass(frozen=True)
+class Report:
+    method: str
+    status: str
+    board: np.ndarray
+
+    @property
+    def ok(self):
+        return self.status == "ok"
+
+    def require(self):
+        if not self.ok:
+            raise ValueError(f"no solution ({self.status})")
+        return self.board
+
+    @property
+    def initial(self):
+        return self.require()[32:41].reshape(3, 3)
+
+    @property
+    def axes(self):
+        return self.require()[41:50].reshape(3, 3)
+
+    @property
+    def coeff(self):
+        return self.require()[50:92].reshape(21, 2)
+
+    @property
+    def ties(self):
+        data = self.require()
+        return data[96:].reshape(-1, 9)[: int(data[10])]
+
+
 class Index:
     """Single-owner reusable native catalog. Use as a context manager."""
 
@@ -134,3 +174,25 @@ class Index:
         if code < 0:
             raise ValueError(f"initial solve error ({code})")
         return code, out
+
+    def solve(self, image, method="hybrid"):
+        if image.shape != (2048, 2048) or image.dtype != np.float32:
+            raise ValueError("expected float32 image")
+        which = METHODS.index(method)
+        image = np.require(image, requirements=["C", "A"])
+        out = np.zeros(SIZE_BOARD, np.float64)
+        with self._lock:
+            if not self._release.alive:
+                raise ValueError("index already closed")
+            code = library().ast_solve(self._handle, image, image.size, which, out, out.size)
+        if code < 0 or code >= len(FAILURES):
+            raise ValueError(f"native solve error ({code})")
+        if code == 0 and (
+            not np.isfinite(out).all()
+            or out[0] != 1
+            or out[1] != which
+            or not 0 <= out[2] < 18
+            or not 24 <= out[11] <= out[10] <= STARS
+        ):
+            raise ValueError("broken result layout")
+        return Report(method, FAILURES[code], out)
