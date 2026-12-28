@@ -31,6 +31,8 @@ def library():
     lib.ast_extract.restype = c.c_int
     lib.ast_classifier.argtypes = lib.ast_extract.argtypes
     lib.ast_classifier.restype = c.c_int
+    lib.ast_centroids.argtypes = [FLOATS, c.c_size_t, c.c_size_t, FLOATS, c.c_size_t]
+    lib.ast_centroids.restype = c.c_int
     return lib
 
 
@@ -66,4 +68,16 @@ def scores(image):
     n = library().ast_classifier(image, image.size, out, out.size)
     if not 0 <= n <= PROBES:
         raise ValueError(f"native detector inference failed ({n})")
+    return out[:n]
+
+
+def centroids(image, sensor):
+    """Research-only comparison on a known detector. Never called by the solver."""
+    if image.shape != (2048, 2048) or image.dtype != np.float32 or sensor not in range(16):
+        raise ValueError("expected a float32 plane and a valid sensor")
+    image = np.require(image, requirements=["C", "A"])
+    out = np.zeros((STARS, 5), np.float32)
+    n = library().ast_centroids(image, image.size, sensor, out, out.size)
+    if not 0 <= n <= STARS:
+        raise ValueError(f"native subpixel inference failed ({n})")
     return out[:n]

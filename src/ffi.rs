@@ -75,3 +75,44 @@ pub unsafe extern "C" fn ast_classifier(
     }
     pool.probes.len() as i32
 }
+
+/// Evaluate an explicitly supplied detector for a research control. This is not
+/// the blind solver interface. Output rows are [dx, dy, raw_dx, raw_dy, scale].
+///
+/// # Safety
+/// The two f32 buffers must be aligned, disjoint and valid for their stated sizes.
+/// The output must be exclusively accessible for the whole call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ast_centroids(
+    image: *const f32,
+    n: usize,
+    sensor: usize,
+    output: *mut f32,
+    size: usize,
+) -> i32 {
+    if image.is_null()
+        || output.is_null()
+        || n != FIELD * FIELD
+        || size != 5 * MAX_SPOTS
+        || sensor >= 16
+    {
+        return -1;
+    }
+    // SAFETY: caller contract and exact sizes above.
+    let data = unsafe { std::slice::from_raw_parts(image, n) };
+    let Ok(pool) = detect(data) else {
+        return -2;
+    };
+    // SAFETY: caller contract and exact sizes above.
+    let out = unsafe { std::slice::from_raw_parts_mut(output, size) };
+    let model = crate::Localizer::embedded();
+    for (row, star) in out.chunks_exact_mut(5).zip(&pool.bright) {
+        let Some(c) = model.locate(star, sensor) else {
+            return -3;
+        };
+        row[..2].copy_from_slice(&c.offset);
+        row[2..4].copy_from_slice(&c.learned);
+        row[4] = c.scale;
+    }
+    pool.bright.len() as i32
+}
