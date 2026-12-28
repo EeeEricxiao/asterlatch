@@ -67,7 +67,7 @@ The original CSV, extracted catalog and example have separate attribution and li
 
 ## Rebuild the browser app
 
-Once the native release and example exist, add the target with Rustup. We use Node 24 for the native comparison. The website and offline HTML are both built locally.
+Once the native release and example exist, add the target with Rustup. We use Node 24 for the native comparison. The website and offline HTML are both built locally. For the standalone WebAssembly release, `lab.compile` calls `rustc` on the two dependency-free crates with checkout-relative paths. This keeps private paths out of diagnostics. CI compares the module against a second build in another directory on the same runner. This check does not guarantee identical bytes across hosts, Rust versions or compression libraries.
 
 ```sh
 rustup target add wasm32-unknown-unknown

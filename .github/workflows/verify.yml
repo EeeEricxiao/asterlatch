@@ -152,6 +152,10 @@ jobs:
           cargo build --release --locked --offline
           python -m lab.compile
           wasm=lab/wasm/target/wasm32-unknown-unknown/release/asterlatch_lab.wasm
+          mkdir -p 'scratch/second checkout'
+          git archive HEAD | tar -xf - -C 'scratch/second checkout'
+          (cd 'scratch/second checkout' && python -m lab.compile)
+          cmp "$wasm" "scratch/second checkout/$wasm"
           node lab/check.mjs "$wasm" scratch/stars.acat target/release/asterlatch scratch/sample.fits-prefix
           python -m lab.build "$wasm" scratch/stars.acat scratch/sample.alz dist
           npx --yes prettier@3.6.2 --check lab/*.js lab/*.mjs lab/*.css
