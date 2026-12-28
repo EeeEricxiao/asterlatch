@@ -1,0 +1,55 @@
+"""C ABI bindings to the same Rust kernels as the plate solver."""
+
+from __future__ import annotations
+
+import ctypes as c
+import os
+import sys
+from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+PROBES = 512
+STARS = 1536
+COLUMNS = 8 + 9 * 9
+SIZE = 3 + (PROBES + STARS) * COLUMNS
+FLOATS = np.ctypeslib.ndpointer(np.float32, flags=("C_CONTIGUOUS", "ALIGNED"))
+
+
+@cache
+def library():
+    target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
+    name = {"darwin": "libasterlatch.dylib", "win32": "asterlatch.dll"}.get(
+        sys.platform, "libasterlatch.so"
+    )
+    path = (target / "release" / name).resolve(strict=True)
+    lib = c.CDLL(str(path))
+    lib.ast_extract.argtypes = [FLOATS, c.c_size_t, FLOATS, c.c_size_t]
+    lib.ast_extract.restype = c.c_int
+    return lib
+
+
+@dataclass(frozen=True)
+class Pool:
+    accepted: int
+    bright: np.ndarray
+    probes: np.ndarray
+
+
+def detect(image):
+    """Return two matrices with x, y, peak, flux, sky, edge, dx, dy and 81 normalized pixels."""
+    if image.shape != (2048, 2048) or image.dtype != np.float32:
+        raise ValueError("expected a 2048 × 2048 float32 image")
+    image = np.require(image, requirements=["C", "A"])
+    out = np.zeros(SIZE, np.float32)
+    code = library().ast_extract(image, image.size, out, out.size)
+    if code:
+        raise ValueError(f"spot detection failed ({code})")
+    count, b, p = map(int, out[:3])
+    if not 0 <= b <= min(count, STARS) or not 0 <= p <= min(count, PROBES):
+        raise ValueError("wrong native matrix lengths")
+    rows = out[3:].reshape(-1, COLUMNS)
+    return Pool(count, rows[:b].copy(), rows[b : b + p].copy())

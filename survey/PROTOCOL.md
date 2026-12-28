@@ -35,3 +35,10 @@ The [diagnostic table](records/optics-dev.csv) uses true detector identity **and
 
 * `s0001-2-1` is a training outlier. Its individual-template p95 is 119.67 arcseconds. The robust fit includes it. A large discrepancy alone cannot identify which of the two maps is wrong.
 * All 16 validation images from sector 4 carry `DQUALITY=128`. The general [MAST flag table](https://outerspace.stsci.edu/spaces/TESS/pages/14563420/2.0%2B-%2BData%2BProduct%2BOverview) lists bit 8 as manual exclusion. Applicability of individual flags to early FFIs varies. We report the raw value without inferring a specific spacecraft event. This group's median individual-template p95 is 0.955 arcseconds against 1.314 on the other 32. The flag and date coincide here, so the comparison does not estimate a flag effect.
+
+
+## Stars kept out of registration
+
+Use the rows with a Hipparcos number in [HYG v4.1](https://github.com/astronexus/HYG-Database/tree/c7f7f883fe678cc7680169a50ccd7dcc49b060ce/hyg/CURRENT). Keep every HIP with `HIP % 5 == 4` out of the solver table. This reserves 23,587 of 117,951 stars. The other 94,364 can vote or refine. Auxiliary tests can use the reserved coordinates to measure registration on real sources, including the reference WCS as a comparator. The earlier exploratory tutorial overlap check used the full table. All catalog-based algorithm choices after this split use the fitting subset or are explicitly marked as validation. Do not train networks on stellar positions from HYG.
+
+Use a single fixed epoch of 2019.5, propagating the J2000 direction by the tabulated proper motions along the local east and north. Use the same sky in every solve, with no timestamps, radial velocity, parallax or aberration correction. Use `V − 0.8 (B−V)` as a brightness proxy, with 0.6 for missing color. This rough ranking does not measure physical TESS magnitudes. Derivatives of the HYG table retain its data license separately from the MIT solver.

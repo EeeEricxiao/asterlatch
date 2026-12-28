@@ -1,0 +1,18 @@
+[package]
+name = "asterlatch"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+description = "Blind celestial coordinates from the calibrated pixels of a TESS full-frame image"
+license = "MIT"
+repository = "https://github.com/EeeEricxiao/asterlatch"
+include = ["src/**/*.rs", "LICENSE", "README.md", "Cargo.toml"]
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
