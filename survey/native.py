@@ -25,8 +25,8 @@ FLOATS = np.ctypeslib.ndpointer(np.float32, flags=("C_CONTIGUOUS", "ALIGNED"))
 @cache
 def library():
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
-    name = {"darwin": "libasterlatch.dylib", "win32": "asterlatch.dll"}.get(
-        sys.platform, "libasterlatch.so"
+    name = {"darwin": "libasterlatch_core.dylib", "win32": "asterlatch_core.dll"}.get(
+        sys.platform, "libasterlatch_core.so"
     )
     path = (target / "release" / name).resolve(strict=True)
     lib = c.CDLL(str(path))

@@ -6,6 +6,7 @@ mod catalog;
 mod center;
 mod detect;
 mod faint;
+#[cfg(not(target_arch = "wasm32"))]
 mod ffi;
 pub mod fits;
 mod geometry;

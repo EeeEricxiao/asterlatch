@@ -9,6 +9,7 @@ repository = "https://github.com/EeeEricxiao/asterlatch"
 include = ["src/**/*.rs", "models/*.bin", "LICENSE", "README.md", "Cargo.toml"]
 
 [lib]
+name = "asterlatch_core"
 crate-type = ["rlib", "cdylib"]
 
 [profile.release]
