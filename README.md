@@ -6,7 +6,7 @@
 
 [![The lab solving the TESS Sector 7 sample, with 202 matched stars, sky directions and a local pixel inspector](docs/lab.png)](https://eeeericxiao.github.io/asterlatch/?lang=en)
 
-The example starts with a header-free 2,048 × 2,048 science array. Try **Detector → 1 → Resample** to see how much a single 9 × 9 patch reveals. Turn on the sky grid, look up HIP 39688 or export `science.fits`. Your own images stay in the browser. [The offline edition](https://github.com/EeeEricxiao/asterlatch/releases/download/v0.1.0/AsterLatch.html) works as one local file.
+The example starts with a header-free 2,048 × 2,048 science array. Try **Detector → 1 → Resample** to see how much a single 9 × 9 patch reveals. Turn on the sky grid, look up HIP 39688 or export `science.fits`. Your own images stay in the browser. [Open a local FITS directly](https://eeeericxiao.github.io/asterlatch/?lang=en&sample=0) to skip the 13 MB sample download. [The offline edition](https://github.com/EeeEricxiao/asterlatch/releases/download/v0.1.0/AsterLatch.html) works as one local file.
 
 ## What runs
 

@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import array
 import base64
 import csv
 import gzip
 import html
 import json
+import math
 import struct
+import sys
 from pathlib import Path
 
 from survey import plan
@@ -53,7 +56,31 @@ def pack(wasm, catalog, sample):
         raw[j::4] = p[j * n : (j + 1) * n]
     if plan.digest(raw) != assets.receipt()["pixel_sha256"]:
         raise ValueError("example pixels differ")
-    return values
+    return values, thumbnail(raw)
+
+
+def thumbnail(raw):
+    """8x8 maximum projection for the loading screen, never a solver input."""
+    if len(raw) != assets.PIXEL_BYTES:
+        raise ValueError("wrong thumbnail source")
+    pixels = array.array("f")
+    pixels.frombytes(raw)
+    if sys.byteorder != "little":
+        pixels.byteswap()
+    background = sorted(x for x in pixels[::251] if math.isfinite(x))
+    median = background[len(background) // 2] if background else 0.0
+    levels = bytearray(256 * 256)
+    for j in range(256):
+        rows = [pixels[s : s + 2048] for s in range(j * 16384, (j + 1) * 16384, 2048)]
+        for i in range(256):
+            peak = max(
+                (x for row in rows for x in row[i * 8 : i * 8 + 8] if math.isfinite(x)),
+                default=median,
+            )
+            levels[(255 - j) * 256 + i] = min(
+                255, round(64 * math.asinh(max(0, peak - median) / 4500))
+            )
+    return bytes(levels)
 
 
 def evidence():
@@ -120,8 +147,9 @@ def atlas():
     )
 
 
-def page(values, offline):
+def page(values, offline, preview=b""):
     parts = {
+        "preview": base64.b64encode(preview).decode("ascii"),
         "style": source("style.css"),
         "license": html.escape((LAB.parent / "LICENSE").read_text(encoding="utf8"), quote=False),
         "worker": source("engine.js") + "\n" + source("worker.js"),
@@ -158,7 +186,7 @@ def main():
     p.add_argument("sample", type=Path)
     p.add_argument("output", type=Path)
     args = p.parse_args()
-    values = pack(args.wasm, args.catalog, args.sample)
+    values, preview = pack(args.wasm, args.catalog, args.sample)
     folder = args.output
     site = folder / "site"
     site.mkdir(parents=True, exist_ok=True)
@@ -166,7 +194,7 @@ def main():
         (site / NAMES[k]).write_bytes(v)
     for offline in (False, True):
         file = folder / "AsterLatch.html" if offline else site / "index.html"
-        html = page(values, offline)
+        html = page(values, offline, preview)
         file.write_bytes(html)
         print(file.name, len(html), plan.digest(html))
 

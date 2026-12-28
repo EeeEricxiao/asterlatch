@@ -23,7 +23,8 @@
   let local = false,
     info = null,
     result = null,
-    example = null,
+    transfer = null,
+    pendingFile = null,
     loaded = false,
     selection = null;
   let filespec = "",
@@ -291,7 +292,9 @@
 
   function controls() {
     const ok = result?.ok;
-    by("open").disabled = !ready || busy;
+    by("open").disabled = !ready || (busy && !transfer);
+    by("sampleButton").hidden =
+      busy || !ready || local || (status !== "idle" && status !== "error");
     by("restore").disabled = !ready || busy;
     by("run").disabled = by("method").disabled = !info || !ready || busy;
     by("locate").disabled = busy || !ok;
@@ -309,7 +312,7 @@
           (b.dataset.product === "sources" && result.template >= 16)),
     );
     by("restore").hidden = !local;
-    by("demo").hidden = local;
+    by("demo").hidden = local || status === "idle";
     by("solutionInfo").hidden = !ok;
   }
   function coords() {
@@ -343,7 +346,11 @@
     const ok = result?.ok;
     put(
       "fileTitle",
-      local ? filespec : t("TESS · Sector 07", "TESS · 第 07 扇区"),
+      local
+        ? filespec
+        : status === "idle"
+          ? t("Local file", "本地图像")
+          : t("TESS · Sector 07", "TESS · 第 07 扇区"),
     );
     put(
       "fileMeta",
@@ -354,6 +361,7 @@
         : "",
     );
     const labels = {
+      idle: t("Ready", "准备就绪"),
       waiting: t("Waiting for pixels", "等待读取像素"),
       solving: t("Solving…", "求解中…"),
       solved: t("Plate solved", "已解算"),
@@ -371,7 +379,9 @@
     );
     put(
       "screenTag",
-      local ? t("LOCAL FILE", "本地文件") : t("TESS / 07", "TESS / 07"),
+      local || status === "idle"
+        ? t("LOCAL FILE", "本地文件")
+        : t("TESS / 07", "TESS / 07"),
     );
     if (ok) {
       put(
@@ -412,6 +422,9 @@
     ]) {
       by(s).setAttribute("aria-label", t(en, cn));
     }
+    if (status === "idle") localPrompt();
+    if (transfer)
+      put("phase", t("Loading full resolution", "正在下载全分辨率图像"));
     if (status === "failed") message = failureText();
     if (status === "error")
       put(
@@ -519,7 +532,32 @@
     return view.faint;
   }
 
+  function localPrompt() {
+    overlay(
+      true,
+      t("Open a calibrated TESS image", "请打开校准后的 TESS 图像"),
+      t("Drop a FITS or .f32 file here.", "也可以在此拖放 FITS 或 .f32 文件。"),
+      false,
+    );
+  }
+  function preview() {
+    const canvas = by("preview");
+    const values = atob(canvas.dataset.pixels);
+    if (values.length !== 256 * 256) return;
+    const ctx = canvas.getContext("2d");
+    const image = ctx.createImageData(256, 256);
+    for (let i = 0; i < values.length; i++) {
+      const v = values.charCodeAt(i);
+      image.data[i * 4] = 6 + v;
+      image.data[i * 4 + 1] = 13 + v * 1.04;
+      image.data[i * 4 + 2] = 23 + v * 1.08;
+      image.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(image, 0, 0);
+    canvas.hidden = false;
+  }
   function overlay(visible, heading = "", detail = "", loading = true) {
+    by("preview").hidden = true;
     by("loader").hidden = !visible;
     put("phase", heading);
     put("loadDetail", detail);
@@ -615,10 +653,39 @@
         data = await call("file", { input, raw }, [input]);
       } else {
         if (!loaded) {
-          example = await asset("example");
+          let example;
+          transfer = new AbortController();
+          try {
+            if (!by("asset-example").textContent.length) {
+              preview();
+              put(
+                "loadDetail",
+                "0.0 / " +
+                  (+by("asset-example").dataset.size / 1e6).toFixed(1) +
+                  " MB",
+              );
+              put(
+                "phase",
+                t("Loading full resolution", "正在下载全分辨率图像"),
+              );
+            }
+            controls();
+            example = await asset("example", transfer.signal);
+          } catch (e) {
+            if (!pendingFile) throw e;
+          } finally {
+            transfer = null;
+            controls();
+          }
+          // Only one open operation owns the worker, even if the user changes
+          // files while a fetch, body read or digest is still in flight.
+          if (pendingFile) {
+            const next = pendingFile;
+            pendingFile = null;
+            return open(next);
+          }
           data = await call("sample", { example }, [example]);
           loaded = true;
-          example = null;
         } else data = await call("sample");
       }
       view.load(data.pixels);
@@ -767,16 +834,24 @@
       sync();
       view.schedule();
     };
+  function chooseFile(file) {
+    if (!file || !ready) return;
+    if (transfer) {
+      pendingFile = file;
+      transfer.abort();
+    } else run(() => open(file));
+  }
+  by("sampleButton").onclick = () => run(() => open(null));
   by("open").onclick = () => by("file").click();
   by("file").onchange = (e) => {
     const file = e.target.files[0];
     e.target.value = "";
-    if (file) run(() => open(file));
+    chooseFile(file);
   };
   by("restore").onclick = () => run(() => open(null));
   window.addEventListener("dragover", (e) => {
     e.preventDefault();
-    if (!busy && ready) by("fileDrop").hidden = false;
+    if ((!busy || transfer) && ready) by("fileDrop").hidden = false;
   });
   window.addEventListener("dragleave", (e) => {
     if (!e.relatedTarget) by("fileDrop").hidden = true;
@@ -784,8 +859,7 @@
   window.addEventListener("drop", (e) => {
     e.preventDefault();
     by("fileDrop").hidden = true;
-    if (ready && e.dataTransfer.files.length)
-      run(() => open(e.dataTransfer.files[0]));
+    chooseFile(e.dataTransfer.files[0]);
   });
   by("lang").onclick = () => {
     zh = !zh;
@@ -907,7 +981,7 @@
   window.addEventListener("hashchange", nav);
   nav();
 
-  async function asset(name) {
+  async function asset(name, signal) {
     const el = by("asset-" + name),
       size = +el.dataset.size;
     let buf;
@@ -919,6 +993,7 @@
       buf = arr.buffer;
     } else {
       const res = await fetch(el.dataset.file, {
+        signal,
         credentials: "omit",
         referrerPolicy: "no-referrer",
       });
@@ -970,7 +1045,10 @@
       const r = await call("init", { module, catalog }, [module, catalog]);
       ready = true;
       prefix = r.max;
-      await open(null);
+      if (new URLSearchParams(location.search).get("sample") === "0") {
+        status = "idle";
+        localPrompt();
+      } else await open(null);
     } catch (e) {
       status = "error";
       message = e.message;

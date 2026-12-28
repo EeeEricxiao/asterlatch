@@ -106,6 +106,20 @@ def test_rendering_has_no_remote_scripts_or_offline_connect():
         assert plan.digest(raw).encode("ascii") in offline
 
 
+def test_preview_orientation_dynamic_range_and_bad_pixels():
+    pixels = np.full((2048, 2048), 120.0, dtype="<f4")
+    pixels[:8, :8] = np.nan
+    pixels[0, 7] = 400
+    pixels[-1, -1] = 1e7
+    pixels[8:16, :8] = np.inf
+    sample = pixels.tobytes()
+    preview = np.frombuffer(build.thumbnail(sample), dtype=np.uint8).reshape(256, 256)
+    assert 0 < preview[-1, 0] < preview[0, -1] == 255
+    assert np.count_nonzero(preview) == 2
+    with pytest.raises(ValueError, match="thumbnail source"):
+        build.thumbnail(sample[:-4])
+
+
 def test_reject_substituted_demo_input(tmp_path):
     stub = tmp_path / "prefix"
     stub.write_bytes(b"unrelated")

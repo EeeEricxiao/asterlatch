@@ -80,7 +80,7 @@ python -m playwright install chromium firefox webkit
 python -m lab.browser_check dist/AsterLatch.html data/validation/s0007-2-3.fits-prefix --local-site
 ```
 
-On Linux, Playwright may require system packages. The [workflow](../.github/workflows/verify.yml) shows the installation on a clean Ubuntu runner. `--local-site` also tests the four split assets with a temporary loopback server. Browser tests inspect both languages at eight widths, run all plate methods, exercise lookups and the atlas, reject malformed files, download the output products and independently verify positions and pixel bits. The harness rejects unexpected external web requests. To test an installed Google Chrome instead of bundled Chromium, specify `--engine chrome`.
+On Linux, Playwright may require system packages. The [workflow](../.github/workflows/verify.yml) shows the installation on a clean Ubuntu runner. `--local-site` also tests the four split assets with a temporary loopback server. Browser tests inspect both languages at eight widths, run all plate methods, exercise lookups and the atlas, reject malformed files, download the output products and independently verify positions and pixel bits. The harness rejects unexpected external web requests. A second loopback scenario checks the local-file entry point, simulates a 503 response and a stalled request, then interrupts the download with a real FITS file and restores the original sample. To test an installed Google Chrome instead of bundled Chromium, specify `--engine chrome`.
 
 ## From all 416 images to the tables
 

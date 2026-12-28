@@ -61,7 +61,15 @@
         <output id="zoom">1.0×</output>
       </div>
       <span class="chart-angle" id="angle" hidden></span>
-      <div class="load" id="loader" role="status"><svg><use href="#i-logo"/></svg><b id="phase" data-zh="正在载入本地计算模块">Loading local engine</b><span id="loadDetail"></span><progress id="progress"></progress></div>
+      <div class="load" id="loader" role="status">
+        <canvas id="preview" width="256" height="256" hidden aria-hidden="true" data-pixels="<!--preview-->"></canvas>
+        <span id="previewLabel" data-zh="样例预览 · 256 × 256">Sample preview · 256 × 256</span>
+        <svg><use href="#i-logo"/></svg>
+        <b id="phase" data-zh="正在载入本地计算模块">Loading local engine</b>
+        <span id="loadDetail"></span>
+        <progress id="progress"></progress>
+        <button id="sampleButton" hidden data-zh="载入样例">Load sample</button>
+      </div>
       <div class="load" hidden id="fileDrop"><svg><use href="#i-open"/></svg><b data-zh="松开以读取本地 FITS">Drop a local FITS file</b></div>
     </div>
     <div class="film">

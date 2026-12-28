@@ -10,7 +10,7 @@
 
 打开网页后，浏览器会实际解算一张来自 NASA TESS 的南天验证图。它只包含 2,048 × 2,048 个浮点像素。打开「探测器识别」，把样本数降到 1，点几次「重新抽样」。观察模型看见一颗星时的判断，再把数量调回 512，比较 16 个探测器的得分。
 
-回到「解算结果」，勾选「坐标网格」和「残差向量」。用「查找」定位 HIP 39688，放大检查星点与星表投影之间的差距。还可以打开「暗星」，查看没有参与配准的候选峰。你选择的文件始终在浏览器本地处理。[单文件离线版](https://github.com/EeeEricxiao/asterlatch/releases/download/v0.1.0/AsterLatch.html) 已内置样例、模型和星表，下载后可断网打开。
+回到「解算结果」，勾选「坐标网格」和「残差向量」。用「查找」定位 HIP 39688，放大检查星点与星表投影之间的差距。还可以打开「暗星」，查看没有参与配准的候选峰。你选择的文件始终在浏览器本地处理。[直接打开本地 FITS](https://eeeericxiao.github.io/asterlatch/?lang=zh&sample=0) 可以跳过 13 MB 的样例下载。[单文件离线版](https://github.com/EeeEricxiao/asterlatch/releases/download/v0.1.0/AsterLatch.html) 已内置样例、模型和星表，下载后可断网打开。
 
 ## 在本地运行
 

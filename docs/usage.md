@@ -6,6 +6,8 @@
 
 **Browser** — The hosted lab fetches a WebAssembly module, a catalog and a lossless example from this site. A worker solves your file locally. The standalone `AsterLatch.html` contains all three assets and has a no-network connection policy. Save it to disk and open the file directly in a current full browser. It needs JavaScript, WebAssembly, workers, canvas and gzip decompression streams. A preview inside a file manager or messaging app may disable scripts. If you prefer a terminal, use a platform archive below.
 
+[Start with your own file](https://eeeericxiao.github.io/asterlatch/?lang=en&sample=0) to skip the 13 MB sample. On the default page, you can also select a file while the example downloads. The browser cancels the pending sample request. During the download, the 256 × 256 preview shows the peak of each 8 × 8 block with a display stretch. It never enters the solver. If the download fails, retry with **Load sample** or use a local file.
+
 **Command line** — Unpack the ZIP for your CPU and OS into a new folder. It includes the executable, `stars.acat`, notices and checksums. These binaries are unsigned. The Linux builds target glibc systems and were tested on Ubuntu 24.04 runners. You can also [build from source](reproduce.md#build). On Windows use `.\asterlatch.exe` in place of `./asterlatch`.
 
 Download [s0007-2-3.f32](https://github.com/EeeEricxiao/asterlatch/releases/download/v0.1.0/s0007-2-3.f32) into the same directory. The sample is a lossless crop of a public **southern validation** image from NASA TESS via MAST. There is no FITS header. It is the same plane the browser solves at startup. Its [pixel SHA-256](../survey/records/validation-sources.csv) is `b51be6534ec36b68c4e2f5fb174834ca622eefcde384908c9923354bcd8a4689`.

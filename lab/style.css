@@ -385,6 +385,57 @@ footer {
   color: #d2dee8;
   background: #091420f2;
 }
+.load {
+  isolation: isolate;
+}
+#preview {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  z-index: -2;
+  opacity: 0.88;
+}
+#preview:not([hidden]) ~ svg {
+  display: none;
+}
+#loader:has(#preview:not([hidden]))::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(
+    ellipse 70% 40%,
+    #091420 5%,
+    #091420ed 37%,
+    transparent 96%
+  );
+}
+#previewLabel {
+  position: absolute;
+  right: 9px;
+  top: 9px;
+  color: #d0dce3;
+  background: #0b1723de;
+  border-radius: 4px;
+  padding: 4px 9px;
+  font-size: 10px;
+}
+#preview[hidden] ~ #previewLabel {
+  display: none;
+}
+#sampleButton {
+  font-weight: 600;
+  color: var(--teal);
+  border: 1px solid #4b766f;
+  padding: 7px 15px;
+  border-radius: 5px;
+}
+#sampleButton:hover {
+  background: #173333;
+}
 .load svg {
   width: 48px;
   height: 48px;
@@ -1491,6 +1542,20 @@ footer {
   }
   .identity svg {
     display: none;
+  }
+}
+@media (max-width: 372px) {
+  .cta svg {
+    display: none;
+  }
+  .cta {
+    padding: 0 10px;
+  }
+  .mast-in {
+    column-gap: 6px;
+  }
+  .links {
+    gap: 10px;
   }
 }
 @media (max-width: 348px) {

@@ -76,6 +76,11 @@ def layouts(page):
             page.set_viewport_size({"width": w, "height": 900})
             width = page.evaluate("document.documentElement.scrollWidth")
             require(width <= w, f"{lang} layout overflow {width} > {w}")
+            if w == 320:
+                page.evaluate("document.documentElement.style.fontFamily='Verdana, sans-serif'")
+                right = loc("#open").evaluate("el=>el.getBoundingClientRect().right")
+                require(right <= w, "file button overflows with a wide system font")
+                page.evaluate("document.documentElement.style.removeProperty('font-family')")
         loc("#lang").click()
     page.set_viewport_size({"width": 1440, "height": 945})
 
@@ -238,7 +243,78 @@ def imports(page, folder, prefix, raw):
     expect(loc("#target")).to_have_text("HIP 39688")
 
 
-def check(browser, url, prefix, folder, hosted, preview):
+def local_first(browser, url, prefix):
+    """Skip, fail, stall and cancel a sample before restoring the real one."""
+    context = browser.new_context(
+        locale="zh-CN", viewport={"width": 320, "height": 850}, reduced_motion="reduce"
+    )
+    page = context.new_page()
+    own = url + "?lang=zh&sample=0"
+    sample = urljoin(url, "science.alz")
+    expected = [own, urljoin(url, "plate.wasm"), urljoin(url, "stars.acat")]
+    seen, errors, pending = [], [], []
+
+    def guard(route):
+        req = route.request
+        seen.append(req.url)
+        if req.method != "GET" or req.url not in [*expected, sample]:
+            errors.append("unexpected traffic " + req.url)
+            route.abort()
+        elif req.url == sample and seen.count(sample) == 1:
+            route.fulfill(status=503, body="try later")
+        elif req.url == sample and seen.count(sample) == 2:
+            pending.append(route)
+        else:
+            route.continue_()
+
+    context.route(re.compile(r"^https?://"), guard)
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    loc = page.locator
+
+    def state(value):
+        expect(loc("#state")).to_have_attribute("data-status", value)
+        expect(loc("#open")).to_be_enabled()
+
+    try:
+        page.goto(own, wait_until="domcontentloaded")
+        state("idle")
+        expect(loc("#sampleButton")).to_be_visible()
+        expect(loc("#phase")).to_contain_text("图像")
+        expect(loc("#run")).to_be_disabled()
+        require(Counter(seen) == Counter(expected), "unwanted sample download")
+        loc("#file").set_input_files(prefix)
+        state("solved")
+        expect(loc("#support")).to_have_text("202 / 202")
+        require(Counter(seen) == Counter(expected), "unexpected file traffic")
+        loc("#restore").click()
+        state("error")
+        expect(loc("#loadDetail")).to_contain_text("503")
+        expect(loc("#preview")).to_be_hidden()
+        with page.expect_request(sample):
+            loc("#sampleButton").click()
+        state("waiting")
+        expect(loc("#preview")).to_be_visible()
+        expect(loc("#phase")).to_contain_text("全分辨率")
+        loc("#lang").click()
+        expect(loc("#phase")).to_contain_text("Loading full resolution")
+        require(len(pending) == 1, "expected stalled sample")
+        loc("#file").set_input_files(prefix)
+        state("solved")
+        expect(loc("#preview")).to_be_hidden()
+        pending.pop().abort()
+        expect(loc("#fileTitle")).to_have_text(prefix.name)
+        expect(loc("#support")).to_have_text("202 / 202")
+        loc("#restore").click()
+        state("solved")
+        expect(loc("#fileTitle")).to_have_text("TESS · Sector 07")
+        expect(loc("#support")).to_have_text("202 / 202")
+        require(Counter(seen) == Counter(expected + [sample] * 3), seen)
+        require(not errors, errors)
+    finally:
+        context.close()
+
+
+def check(browser, url, prefix, folder, hosted, preview, *, startup_ms=20000):
     context = browser.new_context(
         locale="en-US",
         viewport={"width": 1440, "height": 945},
@@ -268,7 +344,9 @@ def check(browser, url, prefix, folder, hosted, preview):
     page.set_default_timeout(15000)
     page.goto(url, wait_until="domcontentloaded")
     try:
-        expect(page.locator("#state")).to_have_attribute("data-status", "solved", timeout=20000)
+        expect(page.locator("#state")).to_have_attribute(
+            "data-status", "solved", timeout=startup_ms
+        )
         expect(page.locator("#support")).to_have_text("202 / 202")
         expect(page.locator("#ra")).to_have_text("121.029055°")
         if preview:
@@ -306,12 +384,13 @@ def sites(html, local_site):
 
     class Static(BaseHTTPRequestHandler):
         def do_GET(self):
-            if self.path not in paths:
+            key = self.path.partition("?")[0]
+            if key not in paths:
                 self.send_error(404)
                 return
-            raw = payload[self.path]
+            raw = payload[key]
             self.send_response(200)
-            self.send_header("Content-Type", paths[self.path])
+            self.send_header("Content-Type", paths[key])
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
@@ -365,6 +444,9 @@ def main():
                         flush=True,
                     )
                     args.preview = None
+                    if hosted:
+                        local_first(browser, url, args.prefix)
+                        print("Passed sample bypass, outage, cancellation and retry checks")
             finally:
                 browser.close()
 
