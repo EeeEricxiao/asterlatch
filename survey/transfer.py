@@ -10,7 +10,20 @@ import numpy as np
 import torch
 from scipy.spatial import cKDTree
 
-from . import acquire, centroid, cones, corner, native, plan, prf, prf_fit, scoring, sky, tensors
+from . import (
+    acquire,
+    centroid,
+    cones,
+    corner,
+    faint,
+    native,
+    plan,
+    prf,
+    prf_fit,
+    scoring,
+    sky,
+    tensors,
+)
 
 PAIRS = (
     ("hybrid", "hybrid"),
@@ -23,6 +36,8 @@ PAIRS = (
     ("neural", "net"),
     ("header", "net"),
     ("header", "prf"),
+    ("hybrid", "faint"),
+    ("hybrid", "blank"),
 )
 FIELDS = (
     "frame",
@@ -43,11 +58,13 @@ TIMING = ("frame", "peaks", "locator", "run", "milliseconds")
 
 
 @torch.no_grad()
-def network(model, sensor, rows):
+def network(model, sensor, rows, gated=True):
     x = torch.as_tensor(rows, dtype=torch.float32)
     moment = x[:, 6:8]
     ids = torch.full((len(rows),), sensor, dtype=torch.long)
     pred, log_scale = model(ids, x[:, :2], x[:, 8:], x[:, 2:3], moment)
+    if not gated:
+        return pred.numpy().astype(np.float64)
     w = ((0.12 - log_scale.exp()[:, None]) / 0.06).clamp(0.0, 1.0)
     return (moment + w * (pred - moment)).numpy().astype(np.float64)
 
@@ -69,7 +86,7 @@ def results(index, cone, directions):
     return measurements
 
 
-def locate(model, bank, rows, sensor, frame, timings):
+def locate(models, bank, rows, sensor, frame, timings):
     xy = rows[:, :2]
     log = scoring.log_peak(rows)
     locators = {"log": log, "moment": rows[:, 6:8]}
@@ -80,12 +97,17 @@ def locate(model, bank, rows, sensor, frame, timings):
         field = prf_fit.StampField(bank, sensor, xy)
         return prf_fit.fit(field, rows[:, 8:], log)
 
-    calls = {"net": lambda: network(model, sensor, rows), "prf": direct}
+    calls = {
+        key: (lambda k=key: network(models[k], sensor, rows, gated=k == "net")) for key in models
+    }
+    calls["prf"] = direct
     for key, fn in calls.items():
         locators[key] = fn()
     if timings is not None:
         for i in range(7):
-            order = ("net", "prf") if i % 2 == 0 else ("prf", "net")
+            order = list(calls)
+            if i % 2:
+                order.reverse()
             for key in order:
                 start = time.perf_counter_ns()
                 again = calls[key]()
@@ -98,7 +120,7 @@ def locate(model, bank, rows, sensor, frame, timings):
     return locators
 
 
-def frame_rows(root, frame, receipt, row, solver, model, bank, timing):
+def frame_rows(root, frame, receipt, row, solver, models, bank, timing):
     source = acquire.check(root, frame, receipt)
     solved = {m: solver.solve(source.pixels, m) for m in ("hybrid", "geometric", "neural")}
     cone = cones.select(source)
@@ -108,7 +130,7 @@ def frame_rows(root, frame, receipt, row, solver, model, bank, timing):
     p = corner.patches_for_check(source.pixels, *cones.origins(cone.quadrant))
     chosen = solved["hybrid"]
     sensor = int(chosen.board[2]) if chosen.ok else None
-    offsets = locate(model, bank, p, sensor, frame.name, timing)
+    offsets = locate(models, bank, p, sensor, frame.name, timing)
     for method, locator in PAIRS:
         record = dict.fromkeys(FIELDS, "")
         record.update(
@@ -139,7 +161,12 @@ def run(root, table, role, output, benchmark=None):
 
         freeze.verify()
     torch.set_num_threads(1)
-    model = tensors.restore(centroid.Centroid(), native.ROOT / "models/centroid.bin")
+    weights = native.ROOT / "models"
+    models = {
+        "net": tensors.restore(centroid.Centroid(), weights / "centroid.bin"),
+        "faint": tensors.restore(faint.Faint(), weights / "faint.bin"),
+        "blank": tensors.restore(faint.Faint(), weights / "controls" / "blank.bin"),
+    }
     bank = prf.bank(root / "prf")
     ims = {r["name"]: r for r in acquire.receipts(role)}
     cones_csv = plan.read_csv(cones.receipt(role).read_bytes(), cones.FIELDS)
@@ -148,7 +175,7 @@ def run(root, table, role, output, benchmark=None):
     with native.Index(table.read_bytes()) as solver:
         for frame, row in zip(cones.frames(role), cones_csv, strict=True):
             records.extend(
-                frame_rows(root, frame, ims[frame.name], row, solver, model, bank, timings)
+                frame_rows(root, frame, ims[frame.name], row, solver, models, bank, timings)
             )
             print(frame.name, records[-1]["peaks"], "peaks", flush=True)
     data = plan.table(records, FIELDS)
