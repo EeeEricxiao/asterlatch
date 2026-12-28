@@ -1,0 +1,12 @@
+# Python 3.12 research environment. Install torch==2.11.0 for your CPU/GPU separately.
+# Native CLI and both versions of the web app need none of these packages.
+numpy==2.4.6
+scipy==1.18.1
+astropy==7.2.0
+astropy-iers-data==0.2026.12.28.0.32.20
+pyerfa==2.0.1.5
+packaging==26.4
+PyYAML==6.0.5
+pytest==9.2.0
+ruff==0.17.8
+playwright==1.66.1
