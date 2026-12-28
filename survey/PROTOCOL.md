@@ -23,3 +23,15 @@ For each public calibrated file we need only HDU 0 and the complete first image 
 The solver receives only the 2,048 × 2,048 array in electrons per second and fixed model and star table. It may use known detector dimensions, local pixel locations and fixed optical priors learned from the training split. It must never read timestamps, observation names, world-coordinate headers, masks derived from the test WCS, or detector labels. Scoring is a separate operation.
 
 We keep image acquisition and model development separate from opening the northern pixels. Commit the pipeline, comparison definitions, selected parameters and weights before acquiring the test images. This is an internal experimental record. No independent registration or verification is implied.
+
+
+## What detector identity buys
+
+For diagnostics only, remove each reference's unknown rigid orientation. Put the +Z axis on the ray through (1023.5, 1023.5). Take the +X direction from the central one-pixel horizontal difference, projected into its tangent plane. Choose +Y to complete a right-handed basis. The polynomials output tangent offsets at a fixed scale of 21 arcseconds per virtual pixel. Refuse reversed parity.
+
+For each detector, take a componentwise median over its ten training pointings at each location of a 23 × 23 grid including the edges. Fit all monomials of degrees 1–5 in centered coordinates divided by 1024. The vertical output omits the linear x term to fix the roll. For a two-template control pool by CCD number modulo 2 before the median, using 80 views per template. The control captures the two dominant directions of shear. Neither fit has a free translation.
+
+The [diagnostic table](records/optics-dev.csv) uses true detector identity **and** the central frame from the reference, evaluated on a 33 × 33 grid with great-circle distances. On 48 validation frames, switching from the two-template fit to the individual fit improved the 95th percentile on 48/48. The median of those percentiles fell from 8.580 to 1.138 arcseconds. These measurements isolate optical shape. A blind solver also has to find the orientation and decide which prior to use.
+
+* `s0001-2-1` is a training outlier. Its individual-template p95 is 119.67 arcseconds. The robust fit includes it. A large discrepancy alone cannot identify which of the two maps is wrong.
+* All 16 validation images from sector 4 carry `DQUALITY=128`. The general [MAST flag table](https://outerspace.stsci.edu/spaces/TESS/pages/14563420/2.0%2B-%2BData%2BProduct%2BOverview) lists bit 8 as manual exclusion. Applicability of individual flags to early FFIs varies. We report the raw value without inferring a specific spacecraft event. This group's median individual-template p95 is 0.955 arcseconds against 1.314 on the other 32. The flag and date coincide here, so the comparison does not estimate a flag effect.
