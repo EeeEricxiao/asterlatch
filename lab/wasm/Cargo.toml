@@ -1,0 +1,19 @@
+[package]
+name = "asterlatch_lab"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+license = "MIT"
+publish = false
+
+[dependencies]
+core_sky = { package = "asterlatch", path = "../.." }
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+lto = true
+strip = "symbols"
+codegen-units = 1
+panic = "abort"
