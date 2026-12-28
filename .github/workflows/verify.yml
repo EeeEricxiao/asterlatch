@@ -1,0 +1,194 @@
+name: Verify
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUSTUP_TOOLCHAIN: "1.91.1"
+  RUSTDOCFLAGS: -Dwarnings
+  PYTHONUTF8: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  OPENBLAS_NUM_THREADS: "1"
+
+jobs:
+  inputs:
+    name: Pinned HYG and TESS sample
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Verify original bytes and reconstruct the two inputs
+        run: |
+          python -m pip install numpy==2.4.6 astropy==7.2.0
+          python -m survey.catalog scratch/hyg scratch/inputs/stars.acat --download
+          python -m lab.assets scratch/inputs/sample.fits-prefix scratch/inputs/sample.alz --download
+          cp DATA.md scratch/inputs/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pinned-inputs
+          path: scratch/inputs/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 4
+
+  native:
+    name: CLI / ${{ matrix.os }}
+    needs: inputs
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-26-intel, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: pinned-inputs
+          path: scratch/
+      - name: Test the core, documentation and example
+        run: |
+          rustup toolchain install 1.91.1 --profile minimal --component clippy,rustfmt --no-self-update
+          cargo fmt --all -- --check
+          cargo clippy --locked --offline --all-targets -- -D warnings
+          cargo test --locked --offline
+          cargo doc --locked --offline --no-deps
+          python -m lab.assets scratch/sample.fits-prefix scratch/repacked.alz --raw scratch/sample.f32
+          cargo run --example pointing --release --locked --offline -- scratch/stars.acat scratch/sample.f32
+      - name: Build native executable
+        env:
+          RUSTFLAGS: ${{ runner.os == 'Windows' && '-Ctarget-feature=+crt-static' || '' }}
+        run: cargo build --locked --offline --release --bin asterlatch
+      - name: Exercise the archive in a separate directory
+        env:
+          EXE: ${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: python -m lab.package "target/release/asterlatch$EXE" scratch/stars.acat scratch/sample.fits-prefix dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: asterlatch-${{ matrix.os }}
+          path: dist/*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 10
+
+  research:
+    name: CPU models and study evidence
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Verify the pre-test inventory and all published summaries without ML packages
+        run: |
+          python -m survey.freeze
+          python -m survey.report --check
+          python -m survey.figures --check
+          python -m lab.docs
+      - name: Compile the shared library and check the source archive
+        run: |
+          rustup toolchain install 1.91.1 --profile minimal --no-self-update
+          cargo build --release --locked --offline
+          cargo package --locked --offline
+      - name: Run Python tests on the actual Rust entry points
+        run: |
+          python -m pip install torch==2.11.0+cpu --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt
+          python -m pip check
+          ruff check survey lab tests examples
+          ruff format --check survey lab tests examples
+          python -m pytest -q -rs
+
+  wasm:
+    name: WebAssembly vs native
+    needs: inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: pinned-inputs
+          path: scratch/
+      - name: Rebuild both engines and compare seven methods
+        run: |
+          rustup toolchain install 1.91.1 --profile minimal --target wasm32-unknown-unknown --component clippy,rustfmt --no-self-update
+          cargo fmt --manifest-path lab/wasm/Cargo.toml -- --check
+          cargo clippy --locked --offline --manifest-path lab/wasm/Cargo.toml --all-targets -- -D warnings
+          cargo test --locked --offline --manifest-path lab/wasm/Cargo.toml
+          cargo build --release --locked --offline
+          cargo build --release --locked --offline --manifest-path lab/wasm/Cargo.toml --target wasm32-unknown-unknown
+          wasm=lab/wasm/target/wasm32-unknown-unknown/release/asterlatch_lab.wasm
+          node lab/check.mjs "$wasm" scratch/stars.acat target/release/asterlatch scratch/sample.fits-prefix
+          python -m lab.build "$wasm" scratch/stars.acat scratch/sample.alz dist
+          npx --yes prettier@3.6.2 --check lab/*.js lab/*.mjs lab/*.css
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sky-lab
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 10
+
+  browser:
+    name: Browser / ${{ matrix.engine }}
+    needs: wasm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: pinned-inputs
+          path: scratch/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: sky-lab
+          path: dist/
+      - name: Exercise the standalone download and split site with external requests blocked
+        run: |
+          python -m pip install -r requirements.txt
+          python -m playwright install --with-deps ${{ matrix.engine }}
+          python -m lab.browser_check dist/AsterLatch.html scratch/sample.fits-prefix --engine ${{ matrix.engine }} --local-site
