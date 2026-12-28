@@ -88,3 +88,22 @@ def test_psf_gradient_and_intercept():
     assert_allclose(actual, offset, atol=1.0e-6)
     with pytest.raises(ValueError):
         field.sample(offset + 2.0)
+
+
+def test_full_gaia_page(monkeypatch):
+    source = cones.Cone(cones.frames("validation")[0], "33.000", "31.000")
+    line = single().splitlines(keepends=True)
+    blobs = [single() + line[1].replace(b"42,", b"47,"), single().replace(b"42,", b"52,")]
+
+    def get(query):
+        if len(blobs) == 1:
+            assert " AND source_id > 47 ORDER BY" in query
+        return blobs.pop(0)
+
+    monkeypatch.setattr(cones, "page", get)
+    monkeypatch.setattr(cones, "LIMIT", 2)
+    _, r = cones.parse(cones.get(source), source)
+    assert r["sources"] == "3" and not blobs
+    monkeypatch.setattr(cones, "page", lambda _: single() + line[1])
+    with pytest.raises(ValueError, match="non-increasing"):
+        cones.get(source)

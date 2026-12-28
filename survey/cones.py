@@ -17,7 +17,9 @@ import numpy as np
 from . import acquire, catalog, corner, plan, sky
 
 LIMIT = 100000
-BYTES = 16000000
+PAGE_BYTES = 16000000
+PAGES = 5
+BYTES = PAGES * PAGE_BYTES
 FIELDS = ("frame", "quadrant", "ra", "dec", "sources", "bytes", "raw_sha256", "canonical_sha256")
 VALIDATION = ((4, 0), (7, 6), (11, 11), (4, 13))
 
@@ -75,13 +77,13 @@ def year(stamp):
     return t.year + (t - a) / (datetime(t.year + 1, 1, 1) - a)
 
 
-def get(cone):
+def page(query):
     params = urlencode(
         {
             "REQUEST": "doQuery",
             "LANG": "ADQL",
             "FORMAT": "csv",
-            "QUERY": cone.query,
+            "QUERY": query,
             "MAXREC": str(LIMIT),
         }
     )
@@ -94,7 +96,7 @@ def get(cone):
             ) as response:
                 if response.status != 200 or response.geturl() != url:
                     raise ValueError("unexpected Gaia query result")
-                return response.read(BYTES + 1)
+                return response.read(PAGE_BYTES + 1)
         except OSError:
             if i == 2:
                 raise
@@ -102,11 +104,39 @@ def get(cone):
     raise AssertionError("unreachable")
 
 
+def get(cone):
+    """Read through a full TOP page by ID without changing the sky or magnitude cut."""
+    merged = bytearray()
+    last = 0
+    heading = None
+    for i in range(PAGES):
+        query = cone.query
+        if i:
+            query = query.replace(" ORDER BY", f" AND source_id > {last} ORDER BY")
+        raw = page(query)
+        if not 0 < len(raw) <= PAGE_BYTES:
+            raise ValueError("missing or oversized Gaia page")
+        lines = raw.splitlines(keepends=True)
+        if not i:
+            heading = lines[0]
+            merged.extend(heading)
+        if lines[0] != heading or len(lines) > LIMIT + 1:
+            raise ValueError("invalid Gaia page")
+        merged.extend(b"".join(lines[1:]))
+        if len(lines) < LIMIT + 1:
+            return bytes(merged)
+        new = int(lines[-1].split(b",", 1)[0])
+        if new <= last or not raw.endswith(b"\n"):
+            raise ValueError("non-increasing or incomplete Gaia page")
+        last = new
+    raise ValueError("too many Gaia pages")
+
+
 def parse(blob, cone):
     if not 0 < len(blob) <= BYTES:
         raise ValueError("invalid Gaia table length")
     rows = list(csv.DictReader(io.StringIO(blob.decode("ascii"), newline="")))
-    if not 0 < len(rows) < LIMIT:
+    if not 0 < len(rows) < PAGES * LIMIT:
         raise ValueError("empty or truncated Gaia selection")
     ids = [int(r["source_id"]) for r in rows]
     if ids != sorted(set(ids)):

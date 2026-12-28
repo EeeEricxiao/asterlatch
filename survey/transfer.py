@@ -131,6 +131,10 @@ def frame_rows(root, frame, receipt, row, solver, models, bank, timing):
     chosen = solved["hybrid"]
     sensor = int(chosen.board[2]) if chosen.ok else None
     offsets = locate(models, bank, p, sensor, frame.name, timing)
+    if sensor is not None:
+        from .parity import check_faint
+
+        check_faint(models["faint"], source.pixels, sensor, cones.origins(cone.quadrant))
     for method, locator in PAIRS:
         record = dict.fromkeys(FIELDS, "")
         record.update(
@@ -160,6 +164,7 @@ def run(root, table, role, output, benchmark=None):
         from . import freeze
 
         freeze.verify()
+        freeze.auxiliary(table)
     torch.set_num_threads(1)
     weights = native.ROOT / "models"
     models = {

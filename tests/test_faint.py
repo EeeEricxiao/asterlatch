@@ -65,3 +65,14 @@ def test_ranked_half_includes_median():
     row = injections.row("field", "model", truth, predict, valid, -torch.arange(6))
     assert row["kept"] == 5 and float(row["p50_pixel"]) == 3
     assert float(row["rank_half_p50"]) == 4
+
+
+def test_frozen_weights(tmp_path):
+    from survey import weights
+
+    weights.check(tmp_path, write=True)
+    weights.check(tmp_path)
+    assert len(list(tmp_path.glob("*.bin"))) == 13
+    (tmp_path / "centroid-313.bin").write_bytes(b"")
+    with pytest.raises(ValueError, match="mismatch"):
+        weights.check(tmp_path)

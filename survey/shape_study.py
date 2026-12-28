@@ -80,6 +80,13 @@ def evaluate_frame(models, bank, row, f):
 
 
 def evaluate(weights, cache, role, data=None):
+    if role == "test":
+        from . import freeze
+        from .weights import check
+
+        freeze.verify()
+        check(weights)
+        freeze.auxiliary(probes.path(cache, "train"))
     bank = template_fit(*probes.read(cache, "train"))
     models = {
         (k, seed): fingerprint.load(weights, k, seed)
@@ -91,9 +98,6 @@ def evaluate(weights, cache, role, data=None):
         for f, row in zip(acquire.frames(role), matrix, strict=True):
             yield from evaluate_frame(models, bank, row, f)
     elif role == "test":
-        from . import freeze
-
-        freeze.verify()
         for f, r in zip(acquire.frames(role), acquire.receipts(role), strict=True):
             row = native.detect(acquire.check(data, f, r).pixels).probes
             yield from evaluate_frame(models, bank, row, f)

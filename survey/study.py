@@ -153,6 +153,7 @@ def run(data, source_dir, table, role, output):
         from . import freeze
 
         freeze.verify()
+        freeze.auxiliary(table)
     if role not in plan.SPLITS:
         raise ValueError("unknown role")
     skydata = table.read_bytes()
