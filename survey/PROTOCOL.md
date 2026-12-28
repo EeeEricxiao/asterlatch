@@ -71,3 +71,15 @@ Evaluate all 208 northern inputs. Preserve rows for no solution and missing refe
 | `pooled` | two family searches, keep pooled optics | log peak | fixed brightness rule |
 
 All variants use the same intensity, isolation and brightness matching conventions. The geometric and pooled variants perform no neural inference. Pooled templates only identify a family, so they have no 16-class sensor accuracy. A family whose coarse search fails cannot enter template scoring. Time is measured separately from the accuracy run.
+
+## Aggregation and speed
+
+Use the median of the per-frame quantiles for summaries. For paired comparisons also compute the median of per-image differences (hybrid minus comparator, in arcseconds). A negative difference favors hybrid. The two medians need not give the same ordering because they are different summaries. Use 20,000 draws with replacement of the full list of sectors, keeping all 16 slots together including any missing measurements. Take percentiles 2.5 and 97.5 of the resulting paired medians. Omit and count any empty draws. The exact sampling and treatment of missing fields are in [variation.py](variation.py). Comparisons are descriptive. No independence of measurements or multiplicity-adjusted significance is claimed.
+
+Time all seven CPU methods separately from the accuracy run. Reuse one initialized catalog, warm every method once, shuffle method order independently for each of three repetitions per frame, and take the median time per method per frame. Include the Python bridge, its argument checks, the native detector, identification, orientation, refinement and return buffer. Exclude image I/O, catalog construction, FITS writing, optional faint readout and reference comparisons. Compare reports across repetitions bit for bit. Rejection is timed too. The separate faint microbenchmark includes conversion of the input matrix and interpolation setup for the iterative control. Its PyTorch and NumPy/SciPy implementations have different costs.
+
+## Reproducibility boundary
+
+[freeze.py](freeze.py) records the development commit, per-file SHA-256 values, derived input hashes and the complete model set. Commit the resulting manifest before requesting the first northern science prefix. The manifest is an internal consistency check. It cannot establish independent preregistration or prove when an archive was accessed. Analysis after the test belongs in a separate report. If a technical fault requires a deviation, keep the original record and describe the change.
+
+All seven plate variants use the same 94,364-entry sky. The shape comparison also includes a control that shuffles the locations of star patches within a detector before evaluating the spatial model. Runtime choices and the faint-source addendum in [TRANSFER.md](TRANSFER.md) were made on development data. Diagnostics on validation date blocks are exploratory. All 13 test dates are used for the main paired comparison.
