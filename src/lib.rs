@@ -7,6 +7,7 @@ mod center;
 mod detect;
 mod faint;
 mod ffi;
+pub mod fits;
 mod geometry;
 mod identity;
 mod net;

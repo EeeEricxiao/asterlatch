@@ -184,14 +184,19 @@ fn scan(image: &[f32], stride: usize) -> Pool {
     }
 }
 
-/// Validate one science plane and locate brightness peaks. No padding or bad-pixel imputation.
-pub fn detect(image: &[f32]) -> Result<Pool, &'static str> {
+pub(crate) fn validate(image: &[f32]) -> Result<(), &'static str> {
     if image.len() != FIELD * FIELD {
         return Err("expected 2048 × 2048 science pixels");
     }
     if image.iter().any(|v| !v.is_finite() || v.abs() > BOUND) {
         return Err("invalid or out-of-range science sample");
     }
+    Ok(())
+}
+
+/// Validate one science plane and locate brightness peaks. No padding or bad-pixel imputation.
+pub fn detect(image: &[f32]) -> Result<Pool, &'static str> {
+    validate(image)?;
     Ok(scan(image, FIELD))
 }
 
