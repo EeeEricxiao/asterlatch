@@ -72,7 +72,7 @@ Once the native release and example exist, add the target with Rustup. We use No
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo test --locked --offline --manifest-path lab/wasm/Cargo.toml
-cargo build --release --locked --offline --manifest-path lab/wasm/Cargo.toml --target wasm32-unknown-unknown
+python -m lab.compile
 wasm=lab/wasm/target/wasm32-unknown-unknown/release/asterlatch_lab.wasm
 node lab/check.mjs "$wasm" scratch/stars.acat target/release/asterlatch data/validation/s0007-2-3.fits-prefix
 python -m lab.build "$wasm" scratch/stars.acat scratch/sample.alz dist

@@ -23,17 +23,23 @@ def source(name):
     return (LAB / name).read_text(encoding="utf8").strip()
 
 
+def verify_wasm(raw):
+    if not raw.startswith(b"\x00asm\x01\x00\x00\x00") or len(raw) > 2_000_000:
+        raise ValueError("invalid worker module")
+    markers = [b"/home/", b"/Users/", b"/runner/", b"\\Users\\", b"\\_work\\"]
+    if len(LAB.parent.parts) > 1:
+        markers.extend([str(LAB.parent).encode(), LAB.parent.as_posix().encode()])
+    if any(key in raw for key in markers):
+        raise ValueError("build path in worker diagnostics, rebuild with python -m lab.compile")
+
+
 def pack(wasm, catalog, sample):
     values = {
         "module": wasm.read_bytes(),
         "catalog": catalog.read_bytes(),
         "example": sample.read_bytes(),
     }
-    if (
-        not values["module"].startswith(b"\x00asm\x01\x00\x00\x00")
-        or len(values["module"]) > 2_000_000
-    ):
-        raise ValueError("invalid worker module")
+    verify_wasm(values["module"])
     if plan.digest(values["catalog"]) != assets.CHECKSUM:
         raise ValueError("unexpected catalog")
     if len(values["example"]) > assets.PIXEL_BYTES:

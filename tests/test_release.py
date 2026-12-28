@@ -124,3 +124,10 @@ def test_all_replayed_tables_match_distributed_records():
         assert row["different_values"] == "0" and row["identical"] == "1"
         expected = plan.digest((plan.RECORDS / row["file"]).read_bytes())
         assert expected == row["observed"] == row["expected"]
+
+
+def test_reject_embedded_checkout_paths():
+    signature = b"\x00asm\x01\x00\x00\x00"
+    build.verify_wasm(signature + b"asterlatch/src/detect.rs")
+    with pytest.raises(ValueError, match="build path"):
+        build.verify_wasm(signature + str(build.LAB.parent).encode() + b"/src/detect.rs")
