@@ -21,6 +21,34 @@ function read(file) {
     .map((line) => line.split(",").map(Number));
 }
 
+function verifyGrid() {
+  const coeff = new Float64Array(42);
+  coeff[2] = coeff[5] = 1024;
+  for (const dec of [0, 45, 85, 89.99, 90, -90, -86]) {
+    const [x, , z] = sky.vector([0, dec]);
+    const skyMap = sky.transform({ axes: [0, 1, 0, -z, 0, x, x, 0, z], coeff });
+    for (const zoom of [1, 2, 7, 40, 90]) {
+      const scale = (zoom * 704) / 2048;
+      const lines = sky.grid(skyMap, 1023.5, 1023.5, 1040, 704, scale);
+      assert(lines.length > 1 && lines.length < 180);
+      const seen = new Set();
+      for (const { points, label } of lines) {
+        for (const [u, v] of points) {
+          const dir = skyMap.world(u, v);
+          const lon = label.startsWith("α");
+          const a = Number(label.slice(2, -1));
+          // Longitude is undefined at the pole.
+          if (lon && Math.abs(dir[1]) > 89.99999) continue;
+          close(lon ? sky.wrap(dir[0] - a + 180) - 180 : dir[1] - a, 0, 1e-6);
+          if (Math.hypot(u - 1023.5, v - 1023.5) * scale < 352) seen.add(label);
+        }
+      }
+      assert(seen.size >= 3, JSON.stringify({ dec, zoom, seen: [...seen] }));
+    }
+  }
+}
+verifyGrid();
+
 function verifyGeometry(s) {
   const lens = sky.transform(s);
   assert(sky.distance(s.center, lens.world(1023.5, 1023.5)) < 1e-6);

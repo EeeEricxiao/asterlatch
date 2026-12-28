@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0a121c">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; connect-src <!--connect-->; img-src data: blob:">
+<title>AsterLatch · Blind astrometry for TESS</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23091420'/%3E%3Cpath fill='%2381edd9' d='M16 1L19 13L31 16L19 19L16 31L13 19L1 16L13 13Z'/%3E%3C/svg%3E">
+<style><!--style--></style>
+</head>
+<body id="top">
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-logo" viewBox="0 0 40 40"><circle cx="20" cy="20" r="15" stroke-dasharray="19 4.56" transform="rotate(9 20 20)"/><path d="M20 0 22.8 16.8 38 20 22.8 23 20 40 17 23 2 20 17 16.8Z" stroke="none" fill="currentColor"/><circle cx="31" cy="9" r="2.4" fill="#ffbe75" stroke="none"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 19V6h7l2 3h9v10ZM4 19l3-7h15l-3 7"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v6h5M9 13h6M9 17h5"/></symbol>
+  <symbol id="i-cross" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v6m0 8v6M2 12h6m8 0h6"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="m5 19 14-14H7m12 0v12"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z" fill="currentColor"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="12" rx="1.5"/><path d="M15 6V3H3v12h3"/></symbol>
+  <symbol id="i-rerun" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></symbol>
+</svg>
+<header class="mast">
+  <div class="limit mast-in">
+    <a href="#top" class="brand"><svg><use href="#i-logo"/></svg>AsterLatch</a>
+    <nav aria-label="Sections">
+      <a href="#top" aria-current="location" data-zh="星图工作台">Sky lab</a>
+      <a href="#evidence" data-zh="盲测结果">Field test</a>
+      <a href="#guide" data-zh="使用指南">Guide</a>
+    </nav>
+    <div class="links">
+      <button id="lang" lang="zh-CN">中文</button>
+      <a class="repo" href="https://github.com/EeeEricxiao/asterlatch" rel="noreferrer" target="_blank">GitHub <svg><use href="#i-arrow"/></svg></a>
+      <button class="cta" id="open"><svg><use href="#i-open"/></svg><span data-zh="打开 FITS">Open FITS</span></button>
+      <input type="file" id="file" hidden accept=".fits,.fit,.fts,.fits-prefix,.f32">
+    </div>
+  </div>
+</header>
+<main>
+<section class="desk limit" aria-label="Sky lab">
+  <div class="chart">
+    <div class="toolbar">
+      <div class="identity"><svg><use href="#i-file"/></svg><strong id="fileTitle">TESS · Sector 07</strong><span class="pill" id="demo" data-zh="无坐标头样例">Header-free sample</span><button class="quiet" id="restore" data-zh="返回样例" hidden>Use sample</button></div>
+      <div class="chart-tools"><span id="fileMeta" class="mono muted"></span>
+      <button id="locate" disabled><svg><use href="#i-cross"/></svg><span data-zh="查找">Find</span></button></div>
+    </div>
+    <div class="field" id="dropzone">
+      <canvas id="field" tabindex="0" aria-label="TESS image"></canvas>
+      <div class="plate-key">
+        <span id="screenTag">SCIENCE / 01</span>
+        <span class="live-indicator" id="dot"></span>
+      </div>
+      <div class="zoom">
+        <button id="minus" aria-label="Zoom out">−</button>
+        <button id="fit" aria-label="Fit field"><svg><use href="#i-fit"/></svg></button>
+        <button id="plus" aria-label="Zoom in">+</button>
+        <output id="zoom">1.0×</output>
+      </div>
+      <span class="chart-angle" id="angle" hidden></span>
+      <div class="load" id="loader" role="status"><svg><use href="#i-logo"/></svg><b id="phase" data-zh="正在载入本地计算模块">Loading local engine</b><span id="loadDetail"></span><progress id="progress"></progress></div>
+      <div class="load" hidden id="fileDrop"><svg><use href="#i-open"/></svg><b data-zh="松开以读取本地 FITS">Drop a local FITS file</b></div>
+    </div>
+    <div class="film">
+      <div class="coordinate" id="cursor"><span id="cursorPos">X — &nbsp; Y —</span><span id="cursorSky">α — &nbsp; δ —</span></div>
+      <label class="level"><span data-zh="拉伸">Stretch</span> <input type="range" min="55" max="230" value="100" id="gain" step="5"></label>
+    </div>
+    <div class="options">
+      <label><input type="checkbox" id="ties" checked><span data-zh="配准星">Matches</span></label>
+      <label><input type="checkbox" id="grid"><span data-zh="坐标网格">Sky grid</span></label>
+      <label><input type="checkbox" id="arrows"><span data-zh="残差向量">Residuals</span></label>
+      <label class="purple"><input type="checkbox" id="faint"><span data-zh="暗星">Faint stars</span><output id="faintCount"></output></label>
+    </div>
+  </div>
+  <aside id="panel">
+    <div class="tabs" role="group" aria-label="Panel">
+      <button data-tab="solution" aria-pressed="true" data-zh="解算结果">Solution</button>
+      <button data-tab="probes" aria-pressed="false" data-zh="探测器识别">Detector</button>
+      <button data-tab="files" aria-pressed="false" data-zh="导出">Export</button>
+    </div>
+    <div class="body">
+      <div id="solution">
+        <div class="status"><b id="state" role="status" data-zh="等待读取像素">Waiting for pixels</b><span id="time" class="mono"></span></div>
+        <div class="chooser">
+          <select id="method" aria-label="Plate solver">
+            <option value="0" data-zh="混合模型">Hybrid</option>
+            <option value="5" data-zh="纯几何">Geometric</option>
+            <option value="1" data-zh="神经网络定位">Neural centers</option>
+            <option value="2" data-zh="固定权重">Fixed weights</option>
+            <option value="3" data-zh="对数拟合">Log peak</option>
+            <option value="4" data-zh="亮度矩">Moment</option>
+            <option value="6" data-zh="共用光学模型">Pooled optics</option>
+          </select>
+          <button id="run" class="primary" disabled><svg><use href="#i-rerun"/></svg><span data-zh="重新求解">Run again</span></button>
+        </div>
+        <div id="solutionInfo">
+          <div class="block">
+            <div class="section-top"><h2 data-zh="视场中心">Field center</h2><button class="quiet" id="units">hms</button></div>
+            <div class="coords">
+              <div><em>α</em><strong id="ra">—</strong></div>
+              <div><em>δ</em><strong id="dec">—</strong></div>
+              <button id="copy" aria-label="Copy center"><svg><use href="#i-copy"/></svg></button>
+            </div>
+            <button id="sensorLink"><span id="sensor">CAM — &nbsp; CCD —</span><svg><use href="#i-arrow"/></svg></button>
+          </div>
+          <div class="block">
+            <div class="section-top"><h2 data-zh="配准质量">Registration</h2><span id="coverage" class="mono"></span></div>
+            <div class="measures">
+              <div><strong id="support">—</strong><small data-zh="内点 / 关联">Inliers / ties</small></div>
+              <div><strong id="residual">—</strong><small data-zh="残差中位数">Median residual</small></div>
+            </div>
+            <div class="raster" id="hist" role="img" aria-label="Registration residual histogram"></div>
+            <div class="bands"><span>0″</span><span>3″</span><span>6″</span><span>9″</span><span>≥12″</span></div>
+          </div>
+        </div>
+        <div class="block inspect">
+          <div class="section-top"><h2 data-zh="像素检查">Inspector</h2><button class="quiet" id="inspectZoom" data-zh="放大查看">Zoom to peak</button></div>
+          <div class="stamp-box">
+            <canvas width="111" height="111" id="stamp" aria-label="9 by 9 local image"></canvas>
+            <div><strong id="target">—</strong><span id="targetSky">—</span><span id="targetMetric">—</span></div>
+          </div>
+          <div class="step"><button id="prev" aria-label="Previous">←</button><span id="selectHint" data-zh="点选星图上的任一位置">Pick a star or any pixel</span><button id="next" aria-label="Next">→</button></div>
+        </div>
+      </div>
+      <div id="probes" hidden>
+        <div class="section-top"><h2 data-zh="像素中的仪器特征">Detector fingerprints</h2></div>
+        <p data-zh="相同亮度的星点在不同探测器上的形状有细微差异。模型结合星点形状和像素位置，对 16 个探测器分别打分。">Star shapes vary across the focal plane. The classifier combines each patch with its pixel location and scores 16 detectors.</p>
+        <div class="budget-line"><label for="budget" data-zh="选用星点">Probes in view</label><output id="budgetNumber">—</output></div>
+        <input id="budget" type="range" min="1" max="512" value="16">
+        <div class="budget-buttons"><button data-count="1">1</button><button data-count="4">4</button><button data-count="16">16</button><button data-count="64">64</button><button data-count="512" data-zh="全部">All</button></div>
+        <div id="scores"></div>
+        <div class="section-top"><h2 id="best">—</h2><button class="quiet" id="shuffle" data-zh="重新抽样">Resample</button></div>
+        <p id="margin" class="mono"></p>
+        <p class="muted" data-zh="色深表示平均分。这些分数不是概率。调整抽样不会改变上次求解结果，纯几何法也不会使用这些分数。">Color shows the mean logit. These scores are uncalibrated. Resampling leaves the solved plate intact. Geometric modes ignore this classifier.</p>
+      </div>
+      <div id="files" hidden>
+        <div class="section-top"><h2 data-zh="下载到本机">Local products</h2></div>
+        <p data-zh="所有文件均来自当前求解。原始文件不会被修改，坐标以科学区域左下角的像素中心为原点。">All files use the current solution. The original stays intact. Pixel centers start at zero in the lower-left corner of the science area.</p>
+        <div class="products">
+          <button data-product="0"><strong>input.hdr</strong><span data-zh="对应输入图像布局的坐标头">WCS for input geometry</span></button>
+          <button data-product="2"><strong>science.fits</strong><span data-zh="科学像素与新坐标头">Science pixels with TAN-SIP</span></button>
+          <button data-product="ties"><strong>ties.csv</strong><span data-zh="HIP 编号、配准位置和残差">HIP IDs, fitted positions and residuals</span></button>
+          <button data-product="sources"><strong>sources.csv</strong><span data-zh="独立暗星读数与模型尺度">Separate faint detections and scale</span></button>
+          <button data-product="summary"><strong>summary.json</strong><span data-zh="中心、拟合和探测器信息">Center, fit and detector details</span></button>
+        </div>
+        <p class="muted" data-zh="导出的 FITS 是独立的 2048 × 2048 图像，不保留原文件的时间、测光或误差扩展。">The new 2048 × 2048 FITS omits original timing, photometry metadata and uncertainty extensions.</p>
+      </div>
+    </div>
+  </aside>
+  <div class="note"><span id="context" data-zh="显示原始科学像素。点选后可滚轮缩放，也可双指缩放。">Real science pixels. Focus the image to zoom with the wheel, or pinch to magnify.</span><a href="#guide" data-zh="如何使用">How to use</a></div>
+</section>
+<dialog id="lookup">
+<form id="lookupForm">
+  <div class="section-top"><h2 data-zh="在星图中查找">Find on the plate</h2><button type="button" id="dismiss" aria-label="Close">×</button></div>
+  <select id="queryType" aria-label="Coordinate system">
+    <option value="sky" data-zh="赤经和赤纬（度）">Right ascension and declination (°)</option>
+    <option value="pixel" data-zh="科学区域像素">Science pixel</option>
+    <option value="hip" data-zh="已匹配 HIP 编号">Matched HIP number</option>
+  </select>
+  <div class="queryFields"><label><span id="labelFirst">α</span><input id="first" type="number" step="any" required></label>
+  <label id="secondBox"><span id="labelSecond">δ</span><input id="second" type="number" step="any" required></label></div>
+  <div id="queryHint" class="muted"></div>
+  <div role="alert" id="queryError"></div>
+  <button class="cta" type="submit"><svg><use href="#i-cross"/></svg><span data-zh="定位到星图">Locate on sky</span></button>
+</form>
+</dialog>
+<div class="notice" role="status" id="notice" hidden></div>
+
+<section id="evidence" class="paper">
+  <div class="narrow">
+    <div class="eyebrow" data-zh="01 / 北天盲测">01 / Northern campaign</div>
+    <h1 data-zh="换一片天空，坐标还准吗？">How well does it transfer?</h1>
+    <p class="lead" data-zh="模型在南天开发。冻结代码和权重后，再读取 13 个北天观测扇区的 208 张图像。下面的图表按观测扇区和探测器展开，包含全部测试图。">After developing on southern fields, we froze the code and weights before opening the 208 northern images. Explore every test field across 13 sectors and 16 detectors.</p>
+    <div class="testKey" id="headline"></div>
+    <div class="compare">
+      <div class="cmpControls">
+        <label><span data-zh="指标">Measure</span>
+          <select id="metric">
+            <option value="grid" data-zh="全图第 95 百分位">Field p95</option>
+            <option value="star" data-zh="预留恒星中位数">Reserved stars</option>
+            <option value="center" data-zh="视场中心">Field center</option>
+          </select>
+        </label>
+        <label><span data-zh="求解方法">Method</span><select id="compareMethod"></select></label>
+        <button id="difference" aria-pressed="false" data-zh="减去纯几何法">Subtract geometric</button>
+      </div>
+      <div id="matrix" class="heat" role="group" aria-label="Northern fields"></div>
+      <div class="legend"><span id="low"></span><div id="bar"></div><span id="high"></span><span id="deltaDesc"></span></div>
+      <div class="info" id="cellInfo" aria-live="polite"></div>
+    </div>
+    <div class="columns">
+
+      <div><h2 data-zh="参考坐标的局限">Reference quality</h2>
+        <p data-zh="每张图在 33 × 33 的网格上对照档案坐标。图像中心和误差第 95 百分位均不超过 21 角秒才算通过。档案坐标也可能有误差。">The grid measures agreement with the archive WCS at 33 × 33 locations. A pass requires both the center and the 95th percentile within 21 arcseconds. The archive may have its own errors.</p>
+      </div>
+      <div><h2 data-zh="没有用于配准的星">Stars outside the fit</h2>
+        <p data-zh="预留五分之一 HIP 编号，使用档案坐标和亮度确定对应关系。此项误差同时包含整幅图的坐标解和单星定位的误差。">One fifth of HIP identifiers were set aside. Association uses archive coordinates and brightness. Distances to those stars measure the combined effect of the plate solution and individual peak localization.</p>
+      </div>
+    </div>
+    <section class="atlas">
+      <div class="atlas-piece">
+        <canvas id="archive" tabindex="0" width="660" height="660" aria-label="Hybrid grid in arcseconds" aria-describedby="archiveText"></canvas>
+        <div class="atlas-scale" id="archiveScale"></div>
+        <output id="archiveText"></output>
+      </div>
+      <div>
+        <div class="eyebrow" data-zh="混合求解器 / 33 × 33 采样点">HYBRID / 33 × 33 GRID</div>
+        <h2 data-zh="哪里出现了偏差？">Where do the maps disagree?</h2>
+        <div class="atlas-options">
+          <select id="atlasFrame" aria-label="Test field"></select>
+          <button id="onlyMiss" data-zh="查看未通过的图像">Show failed plate</button>
+          <button id="largest" data-zh="查看最大偏差">Largest gap</button>
+        </div>
+        <p data-zh="选择上方任一图像，或在此切换。色块表示混合解与档案坐标的大圆距离。左下角为原点。移动指针、轻触或按方向键读数，按 Home 跳转到最大值。">Choose a field here or in the matrix. Each tile measures angular distance between the hybrid and archive maps. The origin is at bottom left. Hover, tap or use arrow keys to inspect a point. Home jumps to the maximum.</p>
+        <div id="archiveStats"></div>
+        <div class="atlas-note" data-zh="探索性分析。若最大差距超过 21 角秒，就在其附近选取方框标出的 512 × 512 区域。相同暗星位置分别用两套坐标与 Gaia DR3 在 5 角秒内做唯一匹配。这个事后检查不改变原始判定。">Exploratory check. For each maximum above 21″ we examined the outlined 512 × 512 region. Using identical faint peak positions, we counted unique Gaia DR3 matches within 5″ under each map. This post hoc check leaves every original pass and failure intact.</div>
+      </div>
+    </section>
+    <a class="paper-link" href="https://github.com/EeeEricxiao/asterlatch/blob/main/survey/RESULTS.md" target="_blank" rel="noreferrer"><span data-zh="实验记录、测量方法和失败案例">See the study, controls and exceptions</span><svg><use href="#i-arrow"/></svg></a>
+  </div>
+</section>
+
+<section id="guide" class="limit guide">
+  <div><div class="eyebrow" data-zh="02 / 使用指南">02 / Field guide</div>
+  <h2 data-zh="从像素到天球">Pixels to sky</h2>
+  <p data-zh="本地计算，无需账号。离线版内含完整样例、模型和可替换星表。">Local computation, no account. The offline edition includes the sample, models and star table.</p>
+  <a class="paper-link" href="https://github.com/EeeEricxiao/asterlatch/releases/latest" target="_blank" rel="noreferrer"><span data-zh="下载离线版与命令行工具">Offline lab and command line</span><svg><use href="#i-arrow"/></svg></a>
+  </div>
+  <div id="guideList">
+    <details open><summary data-zh="支持哪些文件？">Which files work?</summary>
+      <p data-zh="使用 TESS 主任务的校准全天区图像。支持每秒电子数单位、32 位浮点 FITS 的首张图像，尺寸为 2136 × 2078 或 2048 × 2048。原尺寸图像保留第 44 至 2091 列和第 0 至 2047 行。也可打开后缀为 .f32、裁好且按 FITS 行序存储的小端浮点文件。">Use calibrated prime-mission TESS FFIs in electrons/s. The first image must be unscaled float32 FITS, 2136 × 2078 or trimmed to 2048 × 2048. We keep columns 44–2091 and rows 0–2047, inclusive. A .f32 file must be the trimmed little-endian array in FITS row order.</p>
+      <p data-zh="网页不会上传你的文件。在线版从本站下载程序、公开样例和星表。离线版断网可用。">Your files stay in the browser. The hosted lab fetches code, a public sample and the catalog from this site. The standalone HTML also works without a connection.</p>
+    </details>
+    <details><summary data-zh="如何读图？">How do I read the field?</summary>
+      <p data-zh="以左下角像素中心为 (0, 0)，向右为 x 正方向，向上为 y 正方向。青色环标记配准内点，红色为被排除的关联。残差向量由测量位置指向星表投影，按每像素偏差 80 个屏幕像素放大。紫色为没有参与配准或探测器识别的暗星候选。">Pixel (0, 0) is at the lower left. Right increases x and up increases y. Teal rings mark inliers and red ones mark rejected ties. Residual vectors point toward catalog projections, at 80 screen pixels per pixel of error. Purple marks faint peaks disjoint from the registration and detector patches.</p>
+      <p data-zh="指北针和角尺度均在可见区域中心计算。拖动平移，双击放大。键盘聚焦星图后，可用方向键平移，加减号缩放，按 0 复位。概览会增强紧凑星点，拉伸和局部小图均只改变显示。">North, east and angular scale refer to the center of the view. Drag to pan or double-click to zoom. With the image focused, use arrows to pan, plus or minus to zoom and 0 to reset. The overview emphasizes compact peaks. Stretch and local patch contrast affect display only.</p>
+    </details>
+    <details><summary data-zh="求解器如何定位？">What is the solver doing?</summary>
+      <p data-zh="默认方法从多个星点判断相机和 CCD，使用已学习的镜头模型，把亮星间的夹角与全天星表进行匹配，再用稳健旋转拟合确定指向。纯几何模式直接搜索光学模板。两种方法都无法从输出的拟合残差直接得出真实精度。">The default uses star shapes to infer camera and CCD, applies a learned lens prior, votes on bright-star separations against the sky and refines a rigid orientation. The geometric control instead searches optical templates. Fit residuals alone cannot establish external accuracy.</p>
+      <p data-zh="仅供研究。相机、曝光或数据处理方式不同都可能导致拒绝或误配。暗星模型尺度只用于相对排序，不能当作已标定的天球位置不确定度。">For research. Other instruments, exposure lengths or reductions can yield rejections or incorrect matches. The faint model scale ranks estimates and is not a calibrated angular uncertainty.</p>
+    </details>
+    <details><summary data-zh="样例与数据许可">Sample and credits</summary>
+      <p data-zh="网页样例为 NASA TESS 南天验证图 s0007-2-3 的原始科学像素，来自 MAST，已剥离观测头。TESS 获 NASA 探索者计划资助。代码与自训模型使用 MIT 许可。">The sample is the unmodified science array of southern validation image s0007-2-3 from NASA TESS, retrieved via MAST with its header removed. NASA's Explorer Program funds TESS. The software and trained models are MIT licensed.</p>
+      <p>HYG v4.1 © David Nash, <a href="https://www.astronexus.com/projects/hyg" target="_blank" rel="noreferrer">The Astronomy Nexus</a>. <span data-zh="EeeEricxiao 对数据做了筛选、历元推进、亮度换算、排序和量化。星表及其改编数据遵循">EeeEricxiao filtered, epoch-adjusted, reweighted, sorted and quantized the catalog. This data and its adaptations use</span> <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noreferrer" target="_blank">CC BY-SA 4.0</a>.</p>
+      <a href="https://github.com/EeeEricxiao/asterlatch/blob/main/DATA.md" rel="noreferrer" target="_blank" data-zh="数据出处与署名">Full credits and sources</a>
+    </details>
+  </div>
+</section>
+</main>
+<footer class="limit"><span>AsterLatch · v0.1.0</span><a href="#top" data-zh="回到星图 ↑">Back to sky ↑</a></footer>
+<noscript>Enable JavaScript and WebAssembly to run the local plate solver.</noscript>
+<script id="worker" type="text/plain"><!--worker--></script>
+<!--assets-->
+<script><!--script--></script>
+</body>
+</html>

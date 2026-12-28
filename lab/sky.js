@@ -89,5 +89,58 @@ globalThis.AsterSky = (() => {
     }
     return { world, pixel };
   }
-  return { wrap, vector, angles, distance, transform };
+  // Bound longitudes by a spherical cap. Sampling an unwrapped interval also
+  // covers fields crossing zero hour. When a pole enters the view we trace
+  // full parallels and avoid crowding meridians by widening their spacing.
+  function grid(map, x, y, width, height, scale) {
+    const [ra, dec] = map.world(x, y);
+    const radius = Math.min(
+      18,
+      (14 * Math.hypot(width, height)) / (3600 * scale),
+    );
+    const lo = Math.max(-90, dec - radius);
+    const hi = Math.min(90, dec + radius);
+    const cos = Math.cos(rad * dec);
+    const arc = Math.sin(rad * radius);
+    const limit = cos <= arc ? 180 : Math.asin(arc / cos) / rad;
+    const steps = [
+      0.01, 0.02, 0.025, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 3, 5, 10, 15, 20, 30,
+      45, 60, 90,
+    ];
+    const pitch = (21 * 100) / (scale * 3600);
+    const nearest = (v) => steps.find((q) => q >= 0.8 * v) ?? 90;
+    const lines = [];
+    for (const lat of [false, true]) {
+      const step = nearest(lat ? pitch : pitch / Math.max(cos, arc * 0.6));
+      const min = lat ? lo : ra - limit,
+        max = lat ? hi : ra + limit;
+      // If the cap includes a pole, the first and last line can coincide.
+      const seen = new Set();
+      for (let i = Math.ceil(min / step); i <= Math.floor(max / step); i++) {
+        const v = +(lat ? i * step : wrap(i * step)).toFixed(3);
+        if (seen.has(v) || (lat && Math.abs(v) >= 90)) continue;
+        seen.add(v);
+        const label = (lat ? "δ " : "α ") + v + "°";
+        let points = [];
+        const flush = () => {
+          if (points.length > 1) lines.push({ points, label });
+          points = [];
+        };
+        const pieces = lat ? Math.max(72, Math.ceil(limit * 2)) : 72;
+        for (let j = 0; j <= pieces; j++) {
+          const p = lat
+            ? map.pixel(ra + ((2 * j) / pieces - 1) * limit, v)
+            : map.pixel(v, lo + ((hi - lo) * j) / pieces);
+          if (!p || p.some((t) => t < -96 || t > 2144)) {
+            flush();
+            continue;
+          }
+          points.push(p);
+        }
+        flush();
+      }
+    }
+    return lines;
+  }
+  return { wrap, vector, angles, distance, transform, grid };
 })();
