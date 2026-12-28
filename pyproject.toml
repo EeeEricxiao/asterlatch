@@ -2,10 +2,15 @@
 target-version = "py312"
 line-length = 100
 
+[tool.ruff.format]
+# The inventory script is itself byte-pinned inside the original experimental freeze.
+exclude = ["survey/freeze.py"]
+
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "B", "SIM", "UP"]
 ignore = ["SIM108"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+cache_dir = "target/pytest-cache"
 addopts = "--strict-markers --strict-config"

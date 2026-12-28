@@ -6,6 +6,7 @@ import argparse
 import base64
 import csv
 import gzip
+import html
 import json
 import struct
 from pathlib import Path
@@ -116,6 +117,7 @@ def atlas():
 def page(values, offline):
     parts = {
         "style": source("style.css"),
+        "license": html.escape((LAB.parent / "LICENSE").read_text(encoding="utf8"), quote=False),
         "worker": source("engine.js") + "\n" + source("worker.js"),
         "script": "globalThis.observations="
         + evidence()

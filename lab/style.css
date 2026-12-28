@@ -1635,3 +1635,10 @@ footer {
     font-size: 13px;
   }
 }
+
+.terms {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 13px/1.65 var(--mono);
+  color: #b1c1ce;
+}
