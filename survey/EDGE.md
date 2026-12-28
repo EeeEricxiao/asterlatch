@@ -11,3 +11,17 @@ This is a post hoc diagnostic on an already identified outlier. We have inspecte
 ```sql
 SELECT TOP 50000 source_id,ra,dec,ref_epoch,pmra,pmdec,phot_rp_mean_mag FROM gaiadr3.gaia_source WHERE 1=CONTAINS(POINT('ICRS',ra,dec),CIRCLE('ICRS',337.25,-57.5,3.0)) AND phot_rp_mean_mag BETWEEN 9 AND 13.5 AND pmra IS NOT NULL AND pmdec IS NOT NULL ORDER BY source_id
 ```
+
+
+## What the independent table shows
+
+The archive returned 4,634 rows. [All distances and counts](records/edge.csv) include every candidate peak. The [script](corner.py) checks a pinned response digest and uses a common photometric position under both maps. See [Gaia credits](../DATA.md#gaia-cross-checks).
+
+| Position map | Nearest-source median | Nearest-source p95 | Unique within 5″ | Within 10″ | Within 21″ |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| AsterLatch hybrid | 1.30″ | 3.42″ | 356 | 358 | 359 |
+| Archived FFI header | 90.80″ | 226.52″ | 0 | 3 | 18 |
+| Eight shifts of hybrid | 118–120″ | 120–123″ | 0 | 0–2 | 2–8 |
+| Eight shifts of header | 77–134″ | 209–246″ | 0–2 | 1–5 | 4–18 |
+
+The spatial agreement of the first row is strong evidence of a **local discrepancy in this header**. The nearest Gaia neighbor of a badly shifted prediction need not be the true counterpart, so even a 90.80″ median does not measure the full systematic displacement. There is no direct stellar observation at the extreme corner pixel. We keep the original training miss (159/160 hybrid plate passes). This frame contributed to the training of the detector classifier and its own optical prior. It cannot establish generalization.
