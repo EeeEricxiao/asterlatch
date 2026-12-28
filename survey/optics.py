@@ -83,6 +83,7 @@ def main():
     coeff = training(args.data)
     payload = encode(coeff)
     plan.store(args.output, payload)
+    plan.store(args.output.with_suffix(".bin"), coeff.astype("<f8", copy=False).tobytes())
     print("Optics", plan.digest(payload), flush=True)
     if args.diagnostics:
         rows = []

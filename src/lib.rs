@@ -1,9 +1,15 @@
 //! Pixel-only plate solving for the TESS prime mission.
 #![deny(unsafe_op_in_unsafe_fn)]
 
+mod catalog;
 mod center;
+pub use catalog::{Catalog, MAX_CATALOG_BYTES, Star};
 mod detect;
 mod ffi;
+mod geometry;
+mod optics;
+pub use geometry::{ARCSEC, Axes, FOCAL, MID, RADIUS, V3};
+pub use optics::{Lens, Plate};
 mod identity;
 mod net;
 
