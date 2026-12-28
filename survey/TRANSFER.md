@@ -23,3 +23,21 @@ The four validation panels exposed a limitation of the bright-star network. Usin
 * Draw 1,024 random 13 × 13 backgrounds per training image. Inject a measured response at a known uniform subpixel phase, perturb its width, choose a target peak log-uniformly between 550 and 5,500 electrons/s and add noise. Supervise the displacement from the resulting integer maximum. Use an equal-capacity blank-sky ablation with the same sequence of phases, chip locations, response perturbations and additive noise. Selection masks can differ because the measured local maxima change.
 * Use the final update of 6,000 with seed 521 for deployment and 522 and 523 for repetition. A separate injection experiment uses the 48 validation skies with a fresh draw of 1,024 backgrounds per image. Compare all six networks, the original bright head, the log fit and the response fit using the **known** injected position and sensor. These are simulations with a shared rendering model, not real sky errors. Include difficult blends under the same pixel-only selection.
 * Add the seed-521 sky and blank heads to the fixed hybrid plate comparison for both Gaia panels, after committing the model choice. Use the estimated sensor. No Gaia positions or associations enter training, checkpoint selection or pose estimation. Report either outcome. Repeat on actual measurements because calibration drift, neighboring stars and possible training-sky overlap differ from the controlled test.
+
+## Southern checks
+
+All six runs used 6,000 updates with batch size 2,048. The injection score uses the same set of 32,276 usable examples out of 49,152 draws on all 48 validation images. The mask requires the new integer maximum within one pixel of the draw center in both axes, no brighter pixel on the inner 7 × 7, the height within [550,5500], and edge ratio below 0.25. Blends can cause large errors even on accepted patches. Here the target is the injected star even if an existing star dominates the light. The [per-frame runs](records/injections.csv) include each accepted count and the half with lowest predicted scale. The latter is a ranking check, not a calibrated probability.
+
+| Readout | Median error (px) | 95th percentile (px) | Errors over 0.2 px |
+| --- | ---: | ---: | ---: |
+| Log peak | 0.04909 | 0.14202 | 1,129 |
+| Bright network with gate | 0.01375 | 0.18445 | 1,554 |
+| Response fit | 0.00863 | 0.09501 | 1,011 |
+| Blank training, seeds 521–523 | 0.01774–0.01899 | 0.26811–0.27208 | 2,299–2,335 |
+| Real backgrounds, seeds 521–523 | 0.00790–0.00808 | 0.07950–0.08037 | 800–813 |
+
+The error columns take medians across frames after computing each quantile. The last column sums counts across frames. The same training recipe with measured backgrounds improved tail errors in all three runs. Training on blank skies changes which samples pass the mask, so the comparison concerns the full augmentation procedure.
+
+On [four actual development corners](records/faint-validation.csv) the seed-521 faint readout found 1,524 distinct Gaia counterparts within 5 arcseconds for 1,602 peaks. The blank control found 1,361, the bright network 1,410 and the response fit 1,510. Their median field p95 values were 4.30, 7.55, 6.95 and 4.50 arcseconds, respectively. The fit beat the faint network on p95 in two of four fields. The network trained on real backgrounds gave its biggest improvement over the bright head on the most crowded validation field. These numbers motivated the separate test on the fixed northern panel. Chance associations, optical errors and the use of a nearest neighbor all affect this measure.
+
+Native extraction repeats the real-star mask using the average of the two central border values. The synthetic training pipeline, like the bright registration detector, uses the lower median. On 312,637 selected patches across all 48 validation images, the native implementation agreed with the independent NumPy/SciPy implementation on every peak and all eight input summary values when rounded to float32. The maximum absolute difference in offsets and scale versus PyTorch was below 0.000002. See `python -m survey.parity DATA --faint-only`.

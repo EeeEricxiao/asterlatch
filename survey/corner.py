@@ -59,13 +59,17 @@ def directions(data):
 def patches_for_check(image, x0, y0):
     if x0 not in (0, 1536) or y0 not in (0, 1536):
         raise ValueError("expected a corner origin")
+    return patches(image, x0, y0, 512)
+
+
+def patches(image, x0=0, y0=0, side=2048):
     pool = native.detect(image)
     y, x = np.where((image == maximum_filter(image, size=7)) & (image > 600) & (image < 8000))
     q = (
         (x >= max(x0, 4))
         & (y >= max(y0, 4))
-        & (x <= min(2043, x0 + 511))
-        & (y <= min(2043, y0 + 511))
+        & (x <= min(2043, x0 + side - 1))
+        & (y <= min(2043, y0 + side - 1))
     )
     xy = np.column_stack([x[q], y[q]])
     off = np.concatenate([pool.bright[:, :2], pool.probes[:, :2]])

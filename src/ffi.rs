@@ -360,3 +360,45 @@ pub unsafe extern "C" fn ast_sip(
     buf[..cards.len()].copy_from_slice(cards.as_bytes());
     cards.len() as i32
 }
+
+/// Evaluate the optional faint-source readout without changing any plate.
+/// Rows contain x, y, peak, flux, sky, edge, moment x/y, offset x/y and scale.
+///
+/// # Safety
+/// The f32 arrays must be aligned, disjoint, valid for the stated lengths and
+/// the output must be exclusively writable for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ast_faint(
+    image: *const f32,
+    n: usize,
+    sensor: usize,
+    output: *mut f32,
+    size: usize,
+) -> i32 {
+    if image.is_null()
+        || output.is_null()
+        || n != FIELD * FIELD
+        || size != 11 * crate::MAX_FAINT
+        || sensor >= 16
+    {
+        return -1;
+    }
+    // SAFETY: caller contract and array extents above.
+    let (im, out) = unsafe {
+        (
+            std::slice::from_raw_parts(image, n),
+            std::slice::from_raw_parts_mut(output, size),
+        )
+    };
+    let Ok(sources) = crate::Faint::embedded().sources(im, sensor) else {
+        return -2;
+    };
+    for (p, s) in out.chunks_exact_mut(11).zip(&sources) {
+        p[..2].copy_from_slice(&s.pixel.map(f32::from));
+        p[2..6].copy_from_slice(&[s.peak, s.flux, s.sky, s.edge]);
+        p[6..8].copy_from_slice(&s.moment);
+        p[8..10].copy_from_slice(&s.offset);
+        p[10] = s.scale;
+    }
+    sources.len() as i32
+}

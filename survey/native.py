@@ -36,6 +36,8 @@ def library():
     lib.ast_classifier.restype = c.c_int
     lib.ast_centroids.argtypes = [FLOATS, c.c_size_t, c.c_size_t, FLOATS, c.c_size_t]
     lib.ast_centroids.restype = c.c_int
+    lib.ast_faint.argtypes = lib.ast_centroids.argtypes
+    lib.ast_faint.restype = c.c_int
     lib.ast_open.argtypes = [c.c_char_p, c.c_size_t]
     lib.ast_open.restype = c.c_void_p
     lib.ast_close.argtypes = [c.c_void_p]
@@ -94,6 +96,18 @@ def centroids(image, sensor):
     if not 0 <= n <= STARS:
         raise ValueError(f"native subpixel inference failed ({n})")
     return out[:n]
+
+
+def faint_sources(image, sensor):
+    """Native peak selection and faint measurements after detector identification."""
+    if image.shape != (2048, 2048) or image.dtype != np.float32 or sensor not in range(16):
+        raise ValueError("expected a float32 plane and valid sensor")
+    im = np.require(image, requirements=["C", "A"])
+    out = np.empty((65536, 11), dtype=np.float32)
+    n = library().ast_faint(im, im.size, sensor, out, out.size)
+    if not 0 <= n <= len(out):
+        raise ValueError(f"native faint readout failed ({n})")
+    return out[:n].copy()
 
 
 METHODS = ("hybrid", "neural", "fixed", "log", "moment", "geometric", "pooled")
