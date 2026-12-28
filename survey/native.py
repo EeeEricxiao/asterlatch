@@ -5,6 +5,8 @@ from __future__ import annotations
 import ctypes as c
 import os
 import sys
+import threading
+import weakref
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -16,6 +18,7 @@ PROBES = 512
 STARS = 1536
 COLUMNS = 8 + 9 * 9
 SIZE = 3 + (PROBES + STARS) * COLUMNS
+DOUBLES = np.ctypeslib.ndpointer(np.float64, flags=("C_CONTIGUOUS", "ALIGNED", "WRITEABLE"))
 FLOATS = np.ctypeslib.ndpointer(np.float32, flags=("C_CONTIGUOUS", "ALIGNED"))
 
 
@@ -33,6 +36,12 @@ def library():
     lib.ast_classifier.restype = c.c_int
     lib.ast_centroids.argtypes = [FLOATS, c.c_size_t, c.c_size_t, FLOATS, c.c_size_t]
     lib.ast_centroids.restype = c.c_int
+    lib.ast_open.argtypes = [c.c_char_p, c.c_size_t]
+    lib.ast_open.restype = c.c_void_p
+    lib.ast_close.argtypes = [c.c_void_p]
+    lib.ast_close.restype = None
+    lib.ast_initial.argtypes = [c.c_void_p, FLOATS, c.c_size_t, DOUBLES, c.c_size_t]
+    lib.ast_initial.restype = c.c_int
     return lib
 
 
@@ -81,3 +90,47 @@ def centroids(image, sensor):
     if not 0 <= n <= STARS:
         raise ValueError(f"native subpixel inference failed ({n})")
     return out[:n]
+
+
+class Index:
+    """Single-owner reusable native catalog. Use as a context manager."""
+
+    def __init__(self, raw):
+        if type(raw) is not bytes:
+            raise TypeError("expected catalog bytes")
+        self._lock = threading.Lock()
+        self._handle = library().ast_open(raw, len(raw))
+        if not self._handle:
+            raise ValueError("invalid voting catalog")
+        self._release = weakref.finalize(self, library().ast_close, self._handle)
+
+    def __copy__(self):
+        raise TypeError("copying a live sky index is unsupported")
+
+    def __reduce__(self):
+        raise TypeError("sky indices are local to this process")
+
+    def close(self):
+        with self._lock:
+            self._release()
+
+    def __enter__(self):
+        if not self._release.alive:
+            raise ValueError("index already closed")
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def initial(self, image):
+        if image.shape != (2048, 2048) or image.dtype != np.float32:
+            raise ValueError("expected an open index and float32 image")
+        image = np.require(image, requirements=["C", "A"])
+        out = np.zeros(18, np.float64)
+        with self._lock:
+            if not self._release.alive:
+                raise ValueError("index already closed")
+            code = library().ast_initial(self._handle, image, image.size, out, out.size)
+        if code < 0:
+            raise ValueError(f"initial solve error ({code})")
+        return code, out

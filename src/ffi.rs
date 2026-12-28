@@ -1,4 +1,4 @@
-//! Small, explicit ABI for the reproducibility scripts. No ownership crosses the boundary.
+//! Small, explicit ABI for the reproducibility scripts. Sky handles must be freed by ast_close.
 
 use crate::detect::{FINGERPRINT, MAX_SPOTS};
 use crate::{FIELD, STAMP, Spot, detect};
@@ -115,4 +115,87 @@ pub unsafe extern "C" fn ast_centroids(
         row[4] = c.scale;
     }
     pool.bright.len() as i32
+}
+
+/// Create a reusable pair index. Returns null on a malformed catalog.
+///
+/// # Safety
+/// The catalog must be valid for reading n bytes. Call ast_close exactly once on
+/// each non-null result, after all uses of this handle have ended.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ast_open(data: *const u8, n: usize) -> *mut crate::Sky {
+    if n > crate::MAX_CATALOG_BYTES || data.is_null() {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: caller guarantees the input extent.
+    let bytes = unsafe { std::slice::from_raw_parts(data, n) };
+    match crate::Sky::from_bytes(bytes) {
+        Ok(sky) => Box::into_raw(Box::new(sky)),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// Release an index returned by ast_open.
+///
+/// # Safety
+/// The handle is null or the exact, still-owned result of ast_open. No references
+/// to that handle may remain and no parallel call may be using it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ast_close(sky: *mut crate::Sky) {
+    if !sky.is_null() {
+        // SAFETY: exclusive ownership transferred by the caller.
+        drop(unsafe { Box::from_raw(sky) });
+    }
+}
+
+/// Evaluate the coarse pair solution in isolation. No pointing or sensor input.
+///
+/// # Safety
+/// The handle must be live and shared for this call. The two arrays must be
+/// aligned, valid for the given lengths and disjoint from each other and the
+/// index. The output must be exclusively accessible throughout the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ast_initial(
+    handle: *const crate::Sky,
+    image: *const f32,
+    n: usize,
+    out: *mut f64,
+    size: usize,
+) -> i32 {
+    if handle.is_null() || image.is_null() || n != FIELD * FIELD || out.is_null() || size != 18 {
+        return -1;
+    }
+    // SAFETY: caller guarantees lifetime, sizes and disjoint memory.
+    let (sky, values, output) = unsafe {
+        (
+            &*handle,
+            std::slice::from_raw_parts(image, n),
+            std::slice::from_raw_parts_mut(out, size),
+        )
+    };
+    let Ok(pool) = detect(values) else {
+        return -2;
+    };
+    let Some(id) = crate::Classifier::embedded().predict(&pool.probes) else {
+        return 1;
+    };
+    let lens = crate::Lens::prior(id.sensor).unwrap();
+    output[0] = sky.voter_count() as f64;
+    output[1] = sky.pair_count() as f64;
+    output[2] = id.sensor as f64;
+    output[3] = id.margin;
+    let Some(v) = sky.orient(&pool.bright, &lens) else {
+        return 2;
+    };
+    output[4..9].copy_from_slice(&[
+        v.anchors as f64,
+        v.proposals as f64,
+        v.trials as f64,
+        v.inliers as f64,
+        v.score,
+    ]);
+    output[9..12].copy_from_slice(&v.axes.x.array());
+    output[12..15].copy_from_slice(&v.axes.y.array());
+    output[15..18].copy_from_slice(&v.axes.z.array());
+    0
 }

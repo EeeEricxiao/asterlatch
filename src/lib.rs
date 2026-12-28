@@ -8,6 +8,8 @@ mod detect;
 mod ffi;
 mod geometry;
 mod optics;
+mod orient;
+pub use orient::Initial;
 mod pairs;
 pub use geometry::{ARCSEC, Axes, FOCAL, MID, RADIUS, V3};
 pub use optics::{Lens, Plate};
