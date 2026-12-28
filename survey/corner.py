@@ -56,10 +56,17 @@ def directions(data):
     return catalog.propagate(np.deg2rad(ra), np.deg2rad(dec), px * pm, py * pm, years=2.58)
 
 
-def faint(image):
+def patches_for_check(image, x0, y0):
+    if x0 not in (0, 1536) or y0 not in (0, 1536):
+        raise ValueError("expected a corner origin")
     pool = native.detect(image)
     y, x = np.where((image == maximum_filter(image, size=7)) & (image > 600) & (image < 8000))
-    q = (x >= 1536) & (y >= 1536) & (x <= 2043) & (y <= 2043)
+    q = (
+        (x >= max(x0, 4))
+        & (y >= max(y0, 4))
+        & (x <= min(2043, x0 + 511))
+        & (y <= min(2043, y0 + 511))
+    )
     xy = np.column_stack([x[q], y[q]])
     off = np.concatenate([pool.bright[:, :2], pool.probes[:, :2]])
     near = cKDTree(off).query(xy, p=np.inf)[0]
@@ -84,8 +91,18 @@ def faint(image):
     )
     obs = np.zeros((len(xy), 89))
     obs[:, 8:] = ratio.reshape(-1, 81)
-    p = xy + scoring.log_peak(obs)
-    return p[pick], flux[pick]
+    obs[:, :2] = xy
+    obs[:, 2:6] = np.column_stack([peak, flux, bg, edge])
+    v = ratio[:, 2:7, 2:7].clip(0.0, 1.0) ** 2
+    total = np.maximum(v.sum((1, 2)), 1.0e-10)
+    obs[:, 6] = (v * i[2:7, 2:7]).sum((1, 2)) / total
+    obs[:, 7] = (v * j[2:7, 2:7]).sum((1, 2)) / total
+    return obs[pick]
+
+
+def faint(image):
+    obs = patches_for_check(image, 1536, 1536)
+    return obs[:, :2] + scoring.log_peak(obs), obs[:, 3]
 
 
 def offsets(rays):
