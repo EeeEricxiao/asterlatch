@@ -8,8 +8,10 @@ mod detect;
 mod ffi;
 mod geometry;
 mod optics;
+mod pairs;
 pub use geometry::{ARCSEC, Axes, FOCAL, MID, RADIUS, V3};
 pub use optics::{Lens, Plate};
+pub use pairs::{Anchor, BRIGHT, FAINT, MAX_ANCHORS, Sky, Vote};
 mod identity;
 mod net;
 
