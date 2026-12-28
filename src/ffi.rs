@@ -316,3 +316,47 @@ pub unsafe extern "C" fn ast_solve(
         }
     }
 }
+
+/// Export a WCS from a solved frame (nine axis components, template, geometry).
+///
+/// # Safety
+/// The caller must provide a valid aligned input and a separate, exclusively
+/// writable output byte buffer of the stated capacity for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ast_sip(
+    data: *const f64,
+    n: usize,
+    index: usize,
+    raw: u32,
+    out: *mut u8,
+    cap: usize,
+) -> i32 {
+    if data.is_null() || n != 9 || out.is_null() || cap != 8192 || raw > 1 {
+        return -1;
+    }
+    let Some(lens) = crate::Lens::prior(index) else {
+        return -1;
+    };
+    // SAFETY: caller contract and exact sizes above.
+    let (v, buf) = unsafe {
+        (
+            std::slice::from_raw_parts(data, n),
+            std::slice::from_raw_parts_mut(out, cap),
+        )
+    };
+    let axis = |i: usize| crate::V3(v[i], v[i + 1], v[i + 2]);
+    let axes = crate::Axes {
+        x: axis(0),
+        y: axis(3),
+        z: axis(6),
+    };
+    let plate = crate::Plate { axes, lens };
+    let Ok(cards) = plate.sip(raw == 1) else {
+        return -2;
+    };
+    if cards.len() > cap {
+        return -3;
+    }
+    buf[..cards.len()].copy_from_slice(cards.as_bytes());
+    cards.len() as i32
+}

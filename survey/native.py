@@ -44,6 +44,8 @@ def library():
     lib.ast_initial.restype = c.c_int
     lib.ast_solve.argtypes = [c.c_void_p, FLOATS, c.c_size_t, c.c_uint32, DOUBLES, c.c_size_t]
     lib.ast_solve.restype = c.c_int
+    lib.ast_sip.argtypes = [DOUBLES, c.c_size_t, c.c_size_t, c.c_uint32, c.c_void_p, c.c_size_t]
+    lib.ast_sip.restype = c.c_int
     return lib
 
 
@@ -196,3 +198,14 @@ class Index:
         ):
             raise ValueError("broken result layout")
         return Report(method, FAILURES[code], out)
+
+
+def sip(axes, template, raw=False):
+    if axes.shape != (3, 3) or template not in range(18):
+        raise ValueError("invalid camera frame or template")
+    a = np.require(axes, dtype=np.float64, requirements=["C", "A", "W"])
+    text = c.create_string_buffer(8192)
+    n = library().ast_sip(a, a.size, template, int(raw), text, c.sizeof(text))
+    if not 0 < n < 8192:
+        raise ValueError(f"invalid SIP export ({n})")
+    return text.raw[:n].decode("ascii")

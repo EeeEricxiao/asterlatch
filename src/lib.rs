@@ -13,6 +13,7 @@ mod optics;
 mod orient;
 mod pairs;
 mod rotation;
+mod sip;
 mod solve;
 
 pub use catalog::{Catalog, MAX_CATALOG_BYTES, Star};
