@@ -46,3 +46,32 @@ pub unsafe extern "C" fn ast_extract(
     }
     0
 }
+
+/// Write the 16 per-probe logits, with the same rows as the probe part of ast_extract.
+///
+/// # Safety
+/// The input and output must be valid, aligned and non-overlapping for the supplied
+/// lengths. No other thread may access the output for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ast_classifier(
+    image: *const f32,
+    n: usize,
+    output: *mut f32,
+    size: usize,
+) -> i32 {
+    if image.is_null() || output.is_null() || n != FIELD * FIELD || size != 16 * FINGERPRINT {
+        return -1;
+    }
+    // SAFETY: caller contract and exact sizes above.
+    let data = unsafe { std::slice::from_raw_parts(image, n) };
+    let Ok(pool) = detect(data) else {
+        return -2;
+    };
+    // SAFETY: caller contract and exact sizes above.
+    let out = unsafe { std::slice::from_raw_parts_mut(output, size) };
+    let model = crate::Classifier::embedded();
+    for (row, probe) in out.chunks_exact_mut(16).zip(&pool.probes) {
+        row.copy_from_slice(&model.scores(probe));
+    }
+    pool.probes.len() as i32
+}

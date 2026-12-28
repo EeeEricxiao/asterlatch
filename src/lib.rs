@@ -3,5 +3,9 @@
 
 mod detect;
 mod ffi;
+mod identity;
+mod net;
+
+pub use identity::{Classifier, Identity};
 
 pub use detect::{EDGE, FIELD, Pool, STAMP, Spot, detect};

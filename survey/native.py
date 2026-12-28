@@ -29,6 +29,8 @@ def library():
     lib = c.CDLL(str(path))
     lib.ast_extract.argtypes = [FLOATS, c.c_size_t, FLOATS, c.c_size_t]
     lib.ast_extract.restype = c.c_int
+    lib.ast_classifier.argtypes = lib.ast_extract.argtypes
+    lib.ast_classifier.restype = c.c_int
     return lib
 
 
@@ -53,3 +55,15 @@ def detect(image):
         raise ValueError("wrong native matrix lengths")
     rows = out[3:].reshape(-1, COLUMNS)
     return Pool(count, rows[:b].copy(), rows[b : b + p].copy())
+
+
+def scores(image):
+    """Per-probe detector scores. Same input and probe order as detect."""
+    if image.shape != (2048, 2048) or image.dtype != np.float32:
+        raise ValueError("expected a 2048 × 2048 float32 image")
+    image = np.require(image, requirements=["C", "A"])
+    out = np.zeros((PROBES, 16), np.float32)
+    n = library().ast_classifier(image, image.size, out, out.size)
+    if not 0 <= n <= PROBES:
+        raise ValueError(f"native detector inference failed ({n})")
+    return out[:n]
